@@ -37,19 +37,29 @@ mod event_compat_tests {
     };
 
     // -------------------------------------------------------------------------
-    // Helpers
+    // Shared contract test fixture helpers
+    //
+    // These follow the fixture convention documented in TESTING_GUIDE.md:
+    // fixture ownership lives with the contract's test module, setup is
+    // centralized here, and focused tests reuse these helpers instead of
+    // duplicating environment/registration logic.
     // -------------------------------------------------------------------------
 
+    /// Creates a fresh test environment with all auths mocked.
     fn make_env() -> Env {
-        Env::default()
+        let env = Env::default();
+        env.mock_all_auths();
+        env
     }
 
+    /// Shorthand for building a contract `String` from a Rust `&str`.
     fn s(env: &Env, v: &str) -> String {
         String::from_str(env, v)
     }
 
+    /// Registers and initializes the provenance contract, returning the
+    /// contract id, oracle address, and a generated owner address.
     fn setup(env: &Env) -> (Address, Address, Address) {
-        env.mock_all_auths();
         let cid = env.register_contract(None, ProvenanceContract);
         let oracle = Address::generate(env);
         let client = ProvenanceContractClient::new(env, &cid);

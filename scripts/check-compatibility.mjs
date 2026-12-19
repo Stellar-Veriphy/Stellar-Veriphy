@@ -9,7 +9,7 @@
  * Usage: node scripts/check-compatibility.mjs
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +18,14 @@ const ROOT = resolve(__dirname, '..');
 
 const GUIDE_PATH = resolve(ROOT, 'docs/INTEGRATION_GUIDE.md');
 const PKG_PATH = resolve(ROOT, 'package.json');
+const CONTRACT_BASELINE_PATH = resolve(
+  ROOT,
+  'contracts/compatibility-baseline.json'
+);
+const CONTRACT_CHANGELOG_PATH = resolve(
+  ROOT,
+  'contracts/BREAKING_CHANGES.md'
+);
 
 const errors = [];
 const warnings = [];
@@ -141,7 +149,192 @@ function findColumn(headers, pattern) {
   return headers.find((header) => pattern.test(header)) ?? null;
 }
 
-function main() {
+/**
+ * Contract interface compatibility checks.
+ *
+ * The externally consumed contract surface (public entry points, persisted
+ * struct fields, DataKey variants, and privileged entry points) is snapshotted
+ * into `contracts/compatibility-baseline.json`. CI compares the current
+ * surface against that approved baseline and fails on unintended drift.
+ *
+ * Intentional breaking changes must be documented in
+ * `contracts/BREAKING_CHANGES.md` with a rationale and a migration note, and
+ * the baseline must be regenerated in the same change.
+ */
+function loadContractSurfaceHelpers() {
+  const helperPath = resolve(ROOT, 'scripts/lib/contract-surface.mjs');
+  if (!existsSync(helperPath)) {
+    fail(
+      `Missing shared contract-surface helpers at ${helperPath}. Contract compatibility cannot be verified.`
+    );
+    return null;
+  }
+  return import(helperPath);
+}
+
+function stableStringify(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableStringify).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).sort();
+    return `{${keys
+      .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function diffSnapshots(baseline, current) {
+  const changes = [];
+  const sections = new Set([
+    ...Object.keys(baseline ?? {}),
+    ...Object.keys(current ?? {}),
+  ]);
+
+  for (const section of sections) {
+    const before = baseline?.[section] ?? [];
+    const after = current?.[section] ?? [];
+    const beforeSet = new Set(before.map(stableStringify));
+    const afterSet = new Set(after.map(stableStringify));
+
+    for (const item of before) {
+      if (!afterSet.has(stableStringify(item))) {
+        changes.push({ section, kind: 'removed', item });
+      }
+    }
+    for (const item of after) {
+      if (!beforeSet.has(stableStringify(item))) {
+        changes.push({ section, kind: 'added', item });
+      }
+    }
+  }
+
+  return changes;
+}
+
+function hasDocumentedBreakingChange(changes) {
+  if (!existsSync(CONTRACT_CHANGELOG_PATH)) {
+    return false;
+  }
+
+  let changelog;
+  try {
+    changelog = readFileSync(CONTRACT_CHANGELOG_PATH, 'utf8');
+  } catch {
+    return false;
+  }
+
+  const hasRationale = /(?:rationale|reason)\s*[:\-]\s*\S/i.test(changelog);
+  const hasMigration = /(?:migration(?:\s+note)?|migrate)\s*[:\-]\s*\S/i.test(
+    changelog
+  );
+
+  if (!hasRationale || !hasMigration) {
+    return false;
+  }
+
+  // Every removed/changed surface item must be referenced in the changelog.
+  return changes
+    .filter((change) => change.kind === 'removed')
+    .every((change) => {
+      const identifier =
+        typeof change.item === 'string'
+          ? change.item
+          : change.item?.name ?? change.item?.id ?? '';
+      return identifier.length > 0 && changelog.includes(identifier);
+    });
+}
+
+async function checkContractInterfaces() {
+  const helpers = await loadContractSurfaceHelpers();
+  if (!helpers) {
+    return;
+  }
+
+  let current;
+  try {
+    current = await helpers.buildContractSurfaceSnapshot(ROOT);
+  } catch (err) {
+    fail(`Unable to build contract surface snapshot: ${err.message}`);
+    return;
+  }
+
+  if (!existsSync(CONTRACT_BASELINE_PATH)) {
+    fail(
+      `Missing approved contract baseline at ${CONTRACT_BASELINE_PATH}. Generate it with "node scripts/check-compatibility.mjs --update-baseline" and commit the result.`
+    );
+    return;
+  }
+
+  let baseline;
+  try {
+    baseline = JSON.parse(readFileSync(CONTRACT_BASELINE_PATH, 'utf8'));
+  } catch (err) {
+    fail(
+      `Contract baseline at ${CONTRACT_BASELINE_PATH} is not valid JSON: ${err.message}`
+    );
+    return;
+  }
+
+  const changes = diffSnapshots(baseline, current);
+  if (changes.length === 0) {
+    return;
+  }
+
+  if (hasDocumentedBreakingChange(changes)) {
+    warn(
+      `Contract interface drift detected (${changes.length} change(s)) and documented in contracts/BREAKING_CHANGES.md.`
+    );
+    return;
+  }
+
+  for (const change of changes) {
+    const identifier =
+      typeof change.item === 'string'
+        ? change.item
+        : change.item?.name ?? change.item?.id ?? JSON.stringify(change.item);
+    fail(
+      `Contract interface drift in "${change.section}": ${change.kind} ${identifier}. If intentional, document the rationale and migration note in contracts/BREAKING_CHANGES.md and regenerate contracts/compatibility-baseline.json.`
+    );
+  }
+}
+
+async function updateContractBaseline() {
+  const helpers = await loadContractSurfaceHelpers();
+  if (!helpers) {
+    report();
+    return;
+  }
+
+  let current;
+  try {
+    current = await helpers.buildContractSurfaceSnapshot(ROOT);
+  } catch (err) {
+    fail(`Unable to build contract surface snapshot: ${err.message}`);
+    report();
+    return;
+  }
+
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(
+    CONTRACT_BASELINE_PATH,
+    `${JSON.stringify(current, null, 2)}\n`,
+    'utf8'
+  );
+  console.log(
+    `Updated contract compatibility baseline at ${CONTRACT_BASELINE_PATH}.`
+  );
+}
+
+async function main() {
+  if (process.argv.includes('--update-baseline')) {
+    await updateContractBaseline();
+    return;
+  }
+
+  await checkContractInterfaces();
+
   const guide = readText(GUIDE_PATH, 'docs/INTEGRATION_GUIDE.md');
   const pkgRaw = readText(PKG_PATH, 'package.json');
 
@@ -328,4 +521,7 @@ function report() {
   console.log('Compatibility matrix check passed.');
 }
 
-main();
+main().catch((err) => {
+  console.error(`ERROR: Unexpected failure: ${err.message}`);
+  process.exit(1);
+});

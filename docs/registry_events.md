@@ -99,7 +99,163 @@ identifiers identify individual occurrences, even though the events refer to
 the same record and share a transaction hash. The RPC `id` format is source
 data; do not synthesize it from these example values.
 
+## Example: interpreting event topics and payloads
+
+Consumers should decode events from the published topic symbols and payload
+shapes below, not from internal storage layout or helper call order. Each
+example shows the decoded fields and what a consumer can rely on.
+
+### TEE hash added
+
+```json
+{
+  "topic": ["tee_hash_added"],
+  "value": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+```
+
+- `topic[0]` = `tee_hash_added`: a TEE hash record was added.
+- `value` = the 32-byte TEE code hash (`BytesN<32>`). Use it as the record
+  identifier to look up or update the corresponding TEE hash record.
+
+### TEE hash rotation
+
+```json
+{
+  "topic": ["tee_rot"],
+  "value": [
+    "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  ]
+}
+```
+
+- `topic[0]` = `tee_rot`: an existing TEE hash was rotated.
+- `value[0]` = old code hash, `value[1]` = new code hash. Both are record
+  identifiers; consumers typically mark the old record inactive and index the
+  new one.
+
+### Provider deactivation
+
+```json
+{
+  "topic": ["deactiv"],
+  "value": [
+    "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    1700000000
+  ]
+}
+```
+
+- `topic[0]` = `deactiv`: a provider was deactivated.
+- `value[0]` = provider key (`BytesN<32>`), the provider record identifier.
+- `value[1]` = grace period end (integer ledger timestamp). Consumers should
+  treat the provider as pending removal until that point.
+
+### Provider removal finalized
+
+```json
+{
+  "topic": ["removed"],
+  "value": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+}
+```
+
+- `topic[0]` = `removed`: removal of a provider completed.
+- `value` = provider key (`BytesN<32>`). The provider record can be treated as
+  removed.
+
+### Application submitted and reviewed
+
+```json
+{
+  "topic": ["app_sub"],
+  "value": 42
+}
+```
+
+```json
+{
+  "topic": ["app_rev", 42],
+  "value": true
+}
+```
+
+- `app_sub`: `value` is the assigned `application_id` (`u64`). Consumers use it
+  to track the new application.
+- `app_rev`: `topic[1]` is the `application_id` (`u64`) and `value` is the
+  approval flag (`bool`). The application ID is indexed in the topic, not in
+  the payload.
+
+### Capacity and listing changes
+
+```json
+{
+  "topic": ["capacity_exceeded"],
+  "value": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+}
+```
+
+```json
+{
+  "topic": ["provider_blacklisted"],
+  "value": [
+    "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    7
+  ]
+}
+```
+
+```json
+{
+  "topic": ["provider_whitelisted"],
+  "value": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+}
+```
+
+- `capacity_exceeded`: `value` is the provider key whose active request limit
+  was reached.
+- `provider_blacklisted`: `value[0]` is the provider key, `value[1]` is the
+  reason code (integer). Consumers should not assume a fixed reason-code
+  enumeration beyond what the contract exposes.
+- `provider_whitelisted`: `value` is the provider key that was restored.
+
+### Provider metadata and groups
+
+```json
+{
+  "topic": ["metadata"],
+  "value": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+}
+```
+
+```json
+{
+  "topic": ["group_created"],
+  "value": 9
+}
+```
+
+- `metadata`: `value` is the provider key whose metadata changed. Consumers
+  should re-read the provider record rather than expecting metadata contents in
+  the event.
+- `group_created`: `value` is the assigned `group_id` (`u64`).
+
+### Legacy registration
+
+```json
+{
+  "topic": ["registered"],
+  "value": "0xdeadbeef"
+}
+```
+
+- `registered`: `value` is the legacy code hash (`Bytes`). This is the legacy
+  `register` entry point and is distinct from the typed `BytesN<32>` TEE hash
+  record.
+
 ## Client guidance
+=======
 
 - Query Soroban RPC events using the registry contract ID and the desired topic
   symbols. Filter to successful contract calls before applying events as state

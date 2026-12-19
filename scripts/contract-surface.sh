@@ -14,11 +14,13 @@
 KEY_STRUCTS="ProvenanceCert VerificationRequest ProviderSLA CostEstimate ProviderInfo ProviderReputation TeeHashRecord"
 
 # One name per DataKey variant used in the source.
+# Output: one "<variant>" line per variant, sorted and de-duplicated.
 surface_datakeys() {
-  grep -oP '(?<=DataKey::)\w+' "$1" | sort -u || true
+  grep -oP '(?<=DataKey::)\w+' "$1" | LC_ALL=C sort -u || true
 }
 
 # One line per persisted field: "<Struct><TAB><field declaration without trailing comma>".
+# Output is sorted deterministically so baselines and comparisons always agree.
 surface_struct_fields() {
   local name
   for name in $KEY_STRUCTS; do
@@ -32,12 +34,13 @@ surface_struct_fields() {
         print name "\t" decl
       }
     ' "$1"
-  done | sort || true
+  done | LC_ALL=C sort -u || true
 }
 
 # Public entry points: methods declared at contract-impl indentation.
+# Output: one "<fn>" line per entry point, sorted and de-duplicated.
 surface_entry_points() {
-  grep -oP '^    pub fn \K[a-z_0-9]+' "$1" | sort -u || true
+  grep -oP '^    pub fn \K[a-z_0-9]+' "$1" | LC_ALL=C sort -u || true
 }
 
 # Field name from a "<Struct><TAB>pub name: Type" line.
@@ -71,7 +74,26 @@ surface_privileged_entry_points() {
       print current "\t" guard
       current = ""
     }
-  ' "$1" | sort -u || true
+  ' "$1" | LC_ALL=C sort -u || true
+}
+
+# Full interface snapshot for one contract source ($1). Emits a deterministic,
+# sorted, sectioned listing of everything externally consumed:
+#   [entry_points]      public entry point names
+#   [datakeys]          DataKey variant names
+#   [struct_fields]     persisted struct fields ("<Struct><TAB><decl>")
+#   [privileged]        privileged entry points ("<fn><TAB><guard>")
+# Sections are always present (possibly empty) so diffs stay stable.
+surface_snapshot() {
+  local source="$1"
+  printf '[entry_points]\n'
+  surface_entry_points "$source"
+  printf '[datakeys]\n'
+  surface_datakeys "$source"
+  printf '[struct_fields]\n'
+  surface_struct_fields "$source"
+  printf '[privileged]\n'
+  surface_privileged_entry_points "$source"
 }
 
 # Check mode: compare the privileged entry points of a contract source ($1)

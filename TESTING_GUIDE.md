@@ -161,7 +161,54 @@ env.ledger().with_mut(|l| {
 });
 ```
 
-### 2.4 Test snapshots
+### 2.4 Shared contract test fixture conventions
+
+Contract tests must not each invent their own environment, addresses, or contract wiring. Reusable fixtures live in a single place per contract and are consumed by both focused unit tests and integration tests, so that setup drift (different admin addresses, different TTLs, different mock behaviour) cannot creep in between suites.
+
+**Fixture ownership**
+
+| Fixture | Owner | Location | Consumed by |
+|---|---|---|---|
+| `make_env()` | Each contract's test module | `contracts/<name>/src/test.rs` | All tests in that contract |
+| `register_<contract>()` | Each contract's test module | `contracts/<name>/src/test.rs` | All tests in that contract |
+| `setup_<contract>()` | Each contract's test module | `contracts/<name>/src/test.rs` | Unit + integration tests in that contract |
+| `mock_registry` / `reject_registry` | Oracle test module | `contracts/oracle/src/test.rs` | Oracle unit + integration tests |
+| `mock_oracle` / `mock_provenance` | Registry / Provenance test modules | `contracts/registry/src/test.rs`, `contracts/provenance/src/test.rs` | Cross-contract tests in those contracts |
+| Real-contract wiring helpers (`setup_with_real_registry()`, etc.) | Oracle test module | `contracts/oracle/src/test.rs` | `integration_*` tests only |
+
+Rules for ownership:
+
+- A fixture is owned by the contract whose test module defines it. Do not copy a fixture into another contract's test file — if two contracts need the same shape, define it in each module with the same name and signature so the convention stays uniform.
+- Mock contracts are owned by the contract that *calls* the dependency, not by the dependency itself. Oracle owns `mock_registry`; Registry owns `mock_oracle`.
+- Fixtures are never shared across crates via a common test crate. Each contract's `test.rs` is self-contained so `cargo test` works from any contract directory.
+
+**Setup rules**
+
+1. **One entry point per contract.** Every test starts from `make_env()` and then exactly one setup helper (`setup_oracle`, `setup_provenance`, `setup_registry`). Tests must not call `Env::default()` or `register_contract` directly.
+2. **Setup helpers return the full handle set.** Return the contract address, the admin address, and any dependency addresses the test needs — never require the test to re-derive an address that setup already generated.
+3. **Setup helpers perform initialization.** `setup_*` calls `init` (or the contract's equivalent) and unwraps the result. Tests that need to assert initialization errors use `register_<contract>()` directly instead of `setup_*`.
+4. **Deterministic addresses.** Where a test asserts on an address, derive it from a fixed seed or from the setup helper's return value — never from a second `Address::generate()` call inside the test.
+5. **Auth is opt-in.** Setup helpers do not call `env.mock_all_auths()`. Tests that do not exercise auth call it themselves as the first line after setup; auth-enforcement tests omit it.
+6. **Ledger state is explicit.** Setup helpers leave the ledger at defaults. Any test that advances sequence number or timestamp does so through a small local helper (e.g. `advance_ledger(&env, 200)`) rather than inline `with_mut` blocks, so TTL assumptions are visible and greppable.
+7. **Mocks are minimal and named for behaviour.** A mock exposes only the functions the caller invokes, and its name states its behaviour (`mock_registry` approves, `reject_registry` rejects). Do not add configuration flags to a mock — add a second mock instead.
+
+**Consuming the convention in existing focused tests**
+
+Focused tests (single-function, single-behaviour tests) should be migrated to the shared convention incrementally:
+
+- Replace inline `Env::default()` + `register_contract` + `init` sequences with `let env = make_env(); let (id, admin, ..) = setup_<contract>(&env);`.
+- Replace ad-hoc mock definitions with the module-level `mock_registry` / `reject_registry` already defined in the file; delete duplicate local mocks.
+- Keep the test body focused on the behaviour under test — setup lines should shrink, not grow. If a focused test needs a variation the shared setup cannot express, add a parameter to the setup helper or a second named setup helper rather than inlining setup again.
+- Do not change test names or assertions during migration; the goal is identical behaviour with less duplicated setup.
+
+**Per-suite guidance**
+
+- **Oracle** (`contracts/oracle/src/test.rs`): use `setup_oracle(&env)` for unit tests and `setup_with_mock_registry(&env)` when the Registry response matters. Integration tests (`integration_*`) use the real-contract wiring helper that registers actual Registry and Provenance contracts in the same `Env`; they must not mix mock and real dependencies in one test.
+- **Provenance** (`contracts/provenance/src/test.rs`): use `setup_provenance(&env)` and the `mock_oracle` module for cross-contract calls. Provenance tests that assert on certificate state should read state back through the client rather than through storage keys.
+- **Registry** (`contracts/registry/src/test.rs`): use `setup_registry(&env)` and `mock_oracle` for provider/TEE-hash lookups. Registry fixtures that seed approved TEE hashes or providers should do so inside the setup helper so every test starts from the same registry state.
+
+### 2.5 Test snapshots
+=======
 
 Oracle and Provenance contracts have snapshot files in `test_snapshots/`. These record the expected output (storage state, events emitted) of specific test runs. They serve as regression guards — if contract behavior changes, snapshots fail and must be explicitly updated:
 
@@ -172,7 +219,7 @@ cd contracts/oracle && cargo test -- --update-snapshots
 
 Do not update snapshots silently. Review the diff to confirm the change is intentional before committing updated snapshot files.
 
-### 2.5 Integration tests
+### 2.6 Integration tests
 
 Integration tests (prefixed `integration_`) live alongside unit tests in `contracts/oracle/src/test.rs`. They wire up real (non-mock) Registry and Provenance contracts in the same `Env::default()` to test the full Oracle → Registry → Provenance call chain end-to-end. Key scenarios covered:
 
@@ -715,6 +762,7 @@ Detailed testing design documents are in [`docs/testing/`](./docs/testing/):
 | Document | Contents |
 |---|---|
 | [`docs/testing/247-contract-snapshot-testing.md`](./docs/testing/247-contract-snapshot-testing.md) | State, event, storage, and gas snapshot strategies for all three contracts. **Read this first if picking up contract work** — it documents a known pre-existing build issue with duplicate definitions in the contract source files. |
+| [`docs/testing/1072-contract-test-fixtures.md`](./docs/testing/1072-contract-test-fixtures.md) | Shared contract test fixture conventions: ownership, setup rules, and migration guidance for oracle, provenance, and registry suites. |
 | [`docs/testing/246-chaos-engineering-tests.md`](./docs/testing/246-chaos-engineering-tests.md) | Cross-contract fault injection, frontend network/wallet chaos testing strategies |
 | [`docs/testing/245-api-contract-testing.md`](./docs/testing/245-api-contract-testing.md) | OpenAPI spec, consumer-driven contract tests, mock server, API versioning |
 | [`docs/testing/244-visual-regression-testing.md`](./docs/testing/244-visual-regression-testing.md) | Playwright screenshot baselines, diff thresholds, update workflow |

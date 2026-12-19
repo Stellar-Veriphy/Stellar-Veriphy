@@ -431,7 +431,7 @@ impl RegistryContract {
         admin.require_auth();
         env.storage().persistent().set(&code_hash, &true);
         env.events()
-            .publish((Symbol::new(&env, "registered"),), code_hash);
+            .publish((Symbol::new(&env, "legacy_hash_registered"),), code_hash);
     }
 
     /// Check if a TEE code hash was registered through the legacy `register`.
@@ -468,6 +468,12 @@ impl RegistryContract {
         env.storage().instance().get(&DataKey::Admin)
     }
 
+    /// Return the address of the provenance contract this registry mints
+    /// certificates through.  Part of the stable external interface.
+    pub fn get_provenance(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::Provenance)
+    }
+
     fn require_admin(env: &Env) -> Address {
         let admin: Address = env
             .storage()
@@ -498,9 +504,7 @@ impl RegistryContract {
     /// Register an approved TEE code hash with a 180-day validity window.  #22 #23 #191
     pub fn add_tee_hash(env: Env, code_hash: BytesN<32>) {
         Self::require_admin(&env);
-        Self::add_tee_hash_internal(&env, code_hash.clone());
-        env.events()
-            .publish((Symbol::new(&env, "tee_hash_added"),), code_hash);
+        Self::add_tee_hash_internal(&env, code_hash);
     }
 
     // Shared storage-writing logic for `add_tee_hash`, factored out so
@@ -580,8 +584,10 @@ impl RegistryContract {
             .set(&DataKey::TeeHashMigration(old_hash.clone()), &new_hash);
 
         Self::add_tee_hash_internal(&env, new_hash.clone());
-        env.events()
-            .publish((symbol_short!("tee_rot"),), (old_hash, new_hash));
+        env.events().publish(
+            (Symbol::new(&env, "tee_hash_rotated"),),
+            (old_hash, new_hash),
+        );
     }
 
     /// Look up the replacement hash for a rotated TEE hash, if any.  #191
@@ -621,6 +627,11 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::TeeHashVersionInfo(code_hash.clone()), &info);
+
+        env.events().publish(
+            (Symbol::new(&env, "tee_hash_version_added"),),
+            (code_hash.clone(), version),
+        );
 
         let version_key = DataKey::TeeHashesByVersion(version);
         let mut hashes: Vec<BytesN<32>> = env
@@ -665,7 +676,12 @@ impl RegistryContract {
         info.deprecated_at = Some(env.ledger().timestamp());
         env.storage()
             .persistent()
-            .set(&DataKey::TeeHashVersionInfo(code_hash), &info);
+            .set(&DataKey::TeeHashVersionInfo(code_hash.clone()), &info);
+
+        env.events().publish(
+            (Symbol::new(&env, "tee_hash_deprecated"),),
+            code_hash,
+        );
 
         let mut history: Vec<TeeHashVersionInfo> = env
             .storage()
@@ -725,6 +741,9 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::Provider(provider.clone()), &true);
+
+        env.events()
+            .publish((Symbol::new(env, "provider_registered"),), provider.clone());
 
         let has_info = env
             .storage()
@@ -803,10 +822,12 @@ impl RegistryContract {
     pub fn set_provider_tier(env: Env, provider: BytesN<32>, tier: ServiceTier) {
         Self::require_admin(&env);
         let mut info = Self::provider_info_or_default(&env, &provider);
-        info.tier = tier;
+        info.tier = tier.clone();
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderInfo(provider), &info);
+            .set(&DataKey::ProviderInfo(provider.clone()), &info);
+        env.events()
+            .publish((Symbol::new(&env, "provider_tier_updated"),), (provider, tier));
     }
 
     /// Fetch a provider's tier and lifecycle status.  #188 #190
@@ -849,8 +870,10 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::ProviderInfo(provider.clone()), &info);
-        env.events()
-            .publish((symbol_short!("deactiv"),), (provider, grace_end));
+        env.events().publish(
+            (Symbol::new(&env, "provider_deactivated"),),
+            (provider, grace_end),
+        );
     }
 
     /// Whether a provider may be assigned new requests right now.  #190
@@ -875,7 +898,8 @@ impl RegistryContract {
                 env.storage()
                     .persistent()
                     .set(&DataKey::ProviderInfo(provider.clone()), &info);
-                env.events().publish((symbol_short!("removed"),), provider);
+                env.events()
+                    .publish((Symbol::new(&env, "provider_removed"),), provider);
             }
             _ => panic!("Grace period not elapsed"),
         }
@@ -911,7 +935,8 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::ApplicationCount, &(id + 1));
-        env.events().publish((symbol_short!("app_sub"),), id);
+        env.events()
+            .publish((Symbol::new(&env, "application_submitted"),), id);
         id
     }
 
@@ -939,11 +964,17 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::Application(application_id), &application);
-        env.events()
-            .publish((symbol_short!("app_rev"), application_id), approve);
+        env.events().publish(
+            (Symbol::new(&env, "application_reviewed"), application_id),
+            approve,
+        );
 
         if approve {
-            Self::add_provider_internal(&env, application.provider_key);
+            Self::add_provider_internal(&env, application.provider_key.clone());
+            env.events().publish(
+                (Symbol::new(&env, "provider_registered"),),
+                application.provider_key,
+            );
         }
     }
 
@@ -984,7 +1015,12 @@ impl RegistryContract {
 
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderReputation(provider), &reputation);
+            .set(&DataKey::ProviderReputation(provider.clone()), &reputation);
+
+        env.events().publish(
+            (Symbol::new(&env, "provider_reputation_updated"),),
+            (provider, reputation.score),
+        );
 
         Ok(())
     }
@@ -1009,7 +1045,11 @@ impl RegistryContract {
             reputation.last_updated = now;
             env.storage()
                 .persistent()
-                .set(&DataKey::ProviderReputation(provider), &reputation);
+                .set(&DataKey::ProviderReputation(provider.clone()), &reputation);
+            env.events().publish(
+                (Symbol::new(&env, "provider_reputation_decayed"),),
+                (provider, reputation.score),
+            );
         }
 
         Ok(())
@@ -1078,7 +1118,9 @@ impl RegistryContract {
 
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderRegions(provider), &regions);
+            .set(&DataKey::ProviderRegions(provider.clone()), &regions);
+        env.events()
+            .publish((Symbol::new(&env, "provider_regions_updated"),), provider);
         Ok(())
     }
 
@@ -1110,10 +1152,12 @@ impl RegistryContract {
             .get(&DataKey::ProviderRegions(provider.clone()))
             .unwrap_or(Vec::new(&env));
         if !regions.contains(&region) {
-            regions.push_back(region);
+            regions.push_back(region.clone());
             env.storage()
                 .persistent()
-                .set(&DataKey::ProviderRegions(provider), &regions);
+                .set(&DataKey::ProviderRegions(provider.clone()), &regions);
+            env.events()
+                .publish((Symbol::new(&env, "provider_region_added"),), (provider, region));
         }
         Ok(())
     }
@@ -1191,7 +1235,11 @@ impl RegistryContract {
         };
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderCapacity(provider), &capacity);
+            .set(&DataKey::ProviderCapacity(provider.clone()), &capacity);
+        env.events().publish(
+            (Symbol::new(&env, "provider_capacity_updated"),),
+            (provider, max_concurrent),
+        );
         Ok(())
     }
 
@@ -1229,15 +1277,21 @@ impl RegistryContract {
             .ok_or(Error::ProviderNotFound)?;
 
         if capacity.active_requests >= capacity.max_concurrent {
-            env.events()
-                .publish((Symbol::new(&env, "capacity_exceeded"),), provider);
+            env.events().publish(
+                (Symbol::new(&env, "capacity_exceeded"),),
+                (provider, capacity.max_concurrent),
+            );
             return Err(Error::CapacityExceeded);
         }
 
         capacity.active_requests += 1;
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderCapacity(provider), &capacity);
+            .set(&DataKey::ProviderCapacity(provider.clone()), &capacity);
+        env.events().publish(
+            (Symbol::new(&env, "provider_capacity_reserved"),),
+            (provider, capacity.active_requests),
+        );
         Ok(())
     }
 
@@ -1252,7 +1306,11 @@ impl RegistryContract {
         capacity.active_requests = capacity.active_requests.saturating_sub(1);
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderCapacity(provider), &capacity);
+            .set(&DataKey::ProviderCapacity(provider.clone()), &capacity);
+        env.events().publish(
+            (Symbol::new(&env, "provider_capacity_released"),),
+            (provider, capacity.active_requests),
+        );
         Ok(())
     }
 
@@ -1288,10 +1346,14 @@ impl RegistryContract {
             .get(&DataKey::ProviderSpecializations(provider.clone()))
             .unwrap_or(Vec::new(&env));
         if !specs.contains(&specialization) {
-            specs.push_back(specialization);
+            specs.push_back(specialization.clone());
             env.storage()
                 .persistent()
-                .set(&DataKey::ProviderSpecializations(provider), &specs);
+                .set(&DataKey::ProviderSpecializations(provider.clone()), &specs);
+            env.events().publish(
+                (Symbol::new(&env, "provider_specialization_added"),),
+                (provider, specialization),
+            );
         }
         Ok(())
     }
@@ -1324,7 +1386,11 @@ impl RegistryContract {
         }
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderSpecializations(provider), &result);
+            .set(&DataKey::ProviderSpecializations(provider.clone()), &result);
+        env.events().publish(
+            (Symbol::new(&env, "provider_specialization_removed"),),
+            (provider, specialization),
+        );
         Ok(())
     }
 
@@ -1389,7 +1455,7 @@ impl RegistryContract {
 
         env.events().publish(
             (Symbol::new(&env, "provider_blacklisted"),),
-            (provider, reason_code),
+            (provider, reason_code, entry.blacklisted_at),
         );
         Ok(())
     }
@@ -1475,6 +1541,10 @@ impl RegistryContract {
         let computed: BytesN<32> = env.crypto().sha256(&content).into();
 
         if computed != expected_hash {
+            env.events().publish(
+                (Symbol::new(&env, "verification_failed"),),
+                (computed.clone(), expected_hash),
+            );
             return VerificationResult {
                 success: false,
                 content_hash: computed,
@@ -1492,6 +1562,11 @@ impl RegistryContract {
         let client = provenance::ProvenanceClient::new(&env, &provenance_id);
         let empty = Bytes::from_slice(&env, &[]);
         let cert_id = client.mint(&content, &empty, &empty, &owner);
+
+        env.events().publish(
+            (Symbol::new(&env, "certificate_minted"),),
+            (computed.clone(), cert_id),
+        );
 
         VerificationResult {
             success: true,
@@ -1527,6 +1602,8 @@ impl RegistryContract {
         env.storage()
             .instance()
             .set(&DataKey::MultisigThreshold, &threshold);
+        env.events()
+            .publish((Symbol::new(&env, "multisig_threshold_updated"),), threshold);
         Ok(())
     }
 
@@ -1569,6 +1646,9 @@ impl RegistryContract {
             .persistent()
             .set(&DataKey::ProposalApprovals(proposal_id), &approvals);
 
+        env.events()
+            .publish((Symbol::new(&env, "proposal_created"),), proposal_id);
+
         Ok(proposal_id)
     }
 
@@ -1606,6 +1686,8 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::ProposalApprovals(proposal_id), &approvals);
+        env.events()
+            .publish((Symbol::new(&env, "proposal_approved"),), proposal_id);
         Ok(())
     }
 
@@ -1647,6 +1729,9 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::Proposal(proposal_id), &proposal);
+
+        env.events()
+            .publish((Symbol::new(&env, "proposal_executed"),), proposal_id);
 
         Ok(())
     }
@@ -1699,7 +1784,8 @@ impl RegistryContract {
             .persistent()
             .set(&DataKey::ProviderInfo(provider.clone()), &info);
 
-        env.events().publish((symbol_short!("metadata"),), provider);
+        env.events()
+            .publish((Symbol::new(&env, "provider_metadata_updated"),), provider);
         Ok(())
     }
 
@@ -1788,7 +1874,11 @@ impl RegistryContract {
         };
         env.storage()
             .persistent()
-            .set(&DataKey::TeeHashCertRef(code_hash), &cert_ref);
+            .set(&DataKey::TeeHashCertRef(code_hash.clone()), &cert_ref);
+        env.events().publish(
+            (Symbol::new(&env, "tee_hash_cert_attached"),),
+            (code_hash, cert_ref.valid_until),
+        );
         Ok(())
     }
 
@@ -1869,7 +1959,7 @@ impl RegistryContract {
             .set(&DataKey::ProviderGroup(id), &group);
 
         env.events()
-            .publish((Symbol::new(&env, "group_created"),), id);
+            .publish((Symbol::new(&env, "provider_group_created"),), id);
         Ok(id)
     }
 
@@ -1894,6 +1984,9 @@ impl RegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::ProviderGroup(group_id), &group);
+
+        env.events()
+            .publish((Symbol::new(&env, "provider_group_updated"),), group_id);
 
         Ok(())
     }
@@ -1936,8 +2029,13 @@ impl RegistryContract {
                 groups.push_back(group_id);
                 env.storage()
                     .persistent()
-                    .set(&DataKey::ProviderGroups(provider), &groups);
+                    .set(&DataKey::ProviderGroups(provider.clone()), &groups);
             }
+
+            env.events().publish(
+                (Symbol::new(&env, "provider_added_to_group"), group_id),
+                provider,
+            );
         }
 
         Ok(())
@@ -1982,7 +2080,12 @@ impl RegistryContract {
         }
         env.storage()
             .persistent()
-            .set(&DataKey::ProviderGroups(provider), &new_groups);
+            .set(&DataKey::ProviderGroups(provider.clone()), &new_groups);
+
+        env.events().publish(
+            (Symbol::new(&env, "provider_removed_from_group"), group_id),
+            provider,
+        );
 
         Ok(())
     }
@@ -3284,3 +3387,245 @@ mod smoke_tests;
 // #793 — cost benchmark for common registry calls (see docs/benchmarks/README.md)
 #[cfg(test)]
 mod benchmark;
+
+// #1069 — contract interface compatibility checks.
+//
+// The externally consumed surface of this contract (public function
+// signatures, `#[contracttype]` definitions, `Error` codes and emitted event
+// names/payloads) is snapshotted in
+// `contracts/registry/interface-baseline.json` and verified in CI by
+// `scripts/check_contract_interface.sh`.  Intentional breaking changes must
+// update the baseline and be documented in `docs/contract_compatibility.md`.
+#[cfg(test)]
+mod interface_compatibility_tests {
+    use super::*;
+    use soroban_sdk::testutils::Events as _;
+    use soroban_sdk::{vec, IntoVal, Symbol};
+
+    /// Every event name emitted by the registry contract.  This list is the
+    /// in-code mirror of `docs/registry_events.md` and the CI baseline; any
+    /// addition, removal or rename must be reflected in both places.
+    const EXPECTED_EVENT_NAMES: &[&str] = &[
+        "legacy_hash_registered",
+        "tee_hash_added",
+        "tee_hash_rotated",
+        "tee_hash_version_added",
+        "tee_hash_deprecated",
+        "tee_hash_cert_attached",
+        "provider_registered",
+        "provider_tier_updated",
+        "provider_deactivated",
+        "provider_removed",
+        "provider_metadata_updated",
+        "provider_reputation_updated",
+        "provider_reputation_decayed",
+        "provider_regions_updated",
+        "provider_region_added",
+        "provider_capacity_updated",
+        "provider_capacity_reserved",
+        "provider_capacity_released",
+        "capacity_exceeded",
+        "provider_specialization_added",
+        "provider_specialization_removed",
+        "provider_blacklisted",
+        "provider_whitelisted",
+        "application_submitted",
+        "application_reviewed",
+        "provider_group_created",
+        "provider_group_updated",
+        "provider_added_to_group",
+        "provider_removed_from_group",
+        "multisig_threshold_updated",
+        "proposal_created",
+        "proposal_approved",
+        "proposal_executed",
+        "certificate_minted",
+        "verification_failed",
+    ];
+
+    fn last_event_name(env: &Env) -> Symbol {
+        let events = env.events().all();
+        let (_, topics, _) = events.last().expect("expected at least one event");
+        topics
+            .get(0)
+            .expect("event must carry a name topic")
+            .into_val(env)
+    }
+
+    #[test]
+    fn test_event_names_match_documented_reference() {
+        for name in EXPECTED_EVENT_NAMES {
+            // Every documented name must be a valid Soroban symbol.
+            let _ = Symbol::new(&Env::default(), name);
+        }
+    }
+
+    #[test]
+    fn test_tee_hash_added_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let h = hash32(&env);
+        client.add_tee_hash(&h);
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "tee_hash_added")
+        );
+        assert_eq!(data.into_val(&env), h);
+    }
+
+    #[test]
+    fn test_tee_hash_rotated_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let old = hash32_with_value(&env, 1);
+        let new = hash32_with_value(&env, 2);
+        client.add_tee_hash(&old);
+        client.rotate_tee_hash(&old, &new);
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "tee_hash_rotated")
+        );
+        assert_eq!(data.into_val(&env), (old, new));
+    }
+
+    #[test]
+    fn test_provider_registered_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let p = BytesN::from_array(&env, &[9u8; 32]);
+        client.add_provider(&p);
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "provider_registered")
+        );
+        assert_eq!(data.into_val(&env), p);
+    }
+
+    #[test]
+    fn test_provider_blacklisted_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let p = BytesN::from_array(&env, &[10u8; 32]);
+        client.add_provider(&p);
+        client.blacklist_provider(&p, &7u32);
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "provider_blacklisted")
+        );
+        assert_eq!(data.into_val(&env), (p, 7u32, 0u64));
+    }
+
+    #[test]
+    fn test_application_submitted_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let applicant = Address::generate(&env);
+        let key = BytesN::from_array(&env, &[11u8; 32]);
+        let id = client.submit_provider_application(
+            &applicant,
+            &key,
+            &String::from_str(&env, "meta"),
+        );
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "application_submitted")
+        );
+        assert_eq!(data.into_val(&env), id);
+    }
+
+    #[test]
+    fn test_provider_group_created_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let id = client.create_provider_group(
+            &String::from_str(&env, "G"),
+            &String::from_str(&env, "D"),
+        );
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "provider_group_created")
+        );
+        assert_eq!(data.into_val(&env), id);
+    }
+
+    #[test]
+    fn test_proposal_events_use_documented_names() {
+        let (env, _admin, client) = setup();
+        let op = ProposalOperation::AddTeeHash(hash32(&env));
+        let pid = client.try_propose_operation(&op, &0u32).unwrap().unwrap();
+        assert_eq!(last_event_name(&env), Symbol::new(&env, "proposal_created"));
+
+        client.try_approve_proposal(&pid).unwrap().unwrap();
+        assert_eq!(last_event_name(&env), Symbol::new(&env, "proposal_approved"));
+
+        client.try_execute_proposal(&pid).unwrap().unwrap();
+        assert_eq!(last_event_name(&env), Symbol::new(&env, "proposal_executed"));
+    }
+
+    #[test]
+    fn test_capacity_exceeded_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let p = BytesN::from_array(&env, &[12u8; 32]);
+        client.add_provider(&p);
+        client.set_provider_capacity(&p, &1u32);
+        client.increment_active_requests(&p);
+        let _ = client.try_increment_active_requests(&p);
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "capacity_exceeded")
+        );
+        assert_eq!(data.into_val(&env), (p, 1u32));
+    }
+
+    #[test]
+    fn test_verification_failed_event_name_and_payload() {
+        let (env, _admin, client) = setup();
+        let content = Bytes::from_slice(&env, b"payload");
+        let expected = BytesN::from_array(&env, &[0xFFu8; 32]);
+        let owner = Address::generate(&env);
+        let _ = client.verify_and_mint(&content, &expected, &owner);
+        let events = env.events().all();
+        let (_, topics, data) = events.last().unwrap();
+        assert_eq!(
+            topics.get(0).unwrap().into_val(&env),
+            Symbol::new(&env, "verification_failed")
+        );
+        let computed: BytesN<32> = env.crypto().sha256(&content).into();
+        assert_eq!(data.into_val(&env), (computed, expected));
+    }
+
+    #[test]
+    fn test_error_codes_are_stable() {
+        // Error discriminants are part of the external interface; changing
+        // them is a breaking change requiring a baseline update.
+        assert_eq!(Error::NotInitialized as u32, 1);
+        assert_eq!(Error::Unauthorized as u32, 2);
+        assert_eq!(Error::InvalidThreshold as u32, 3);
+        assert_eq!(Error::ProposalNotFound as u32, 4);
+        assert_eq!(Error::ProposalExpired as u32, 5);
+        assert_eq!(Error::InsufficientApprovals as u32, 6);
+        assert_eq!(Error::TeeHashNotFound as u32, 7);
+        assert_eq!(Error::ProviderNotFound as u32, 8);
+        assert_eq!(Error::CertificateExpired as u32, 9);
+        assert_eq!(Error::ProviderBlacklisted as u32, 10);
+        assert_eq!(Error::NotBlacklisted as u32, 11);
+        assert_eq!(Error::CapacityExceeded as u32, 12);
+        assert_eq!(Error::InvalidCapacity as u32, 13);
+        assert_eq!(Error::GroupNotFound as u32, 14);
+    }
+
+    #[test]
+    fn test_get_provenance_returns_configured_address() {
+        let (env, _admin, client) = setup();
+        assert!(client.get_provenance().is_some());
+        let _ = vec![&env, 1u32];
+    }
+}

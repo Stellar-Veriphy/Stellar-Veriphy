@@ -25,13 +25,15 @@ mod oracle_event_compat_tests {
     };
 
     // -------------------------------------------------------------------------
-    // Helpers
+    // Shared contract test fixtures (see TESTING_GUIDE.md)
     // -------------------------------------------------------------------------
 
+    /// Shared fixture: creates a fresh test environment with all auths mocked.
     fn make_env() -> Env {
         Env::default()
     }
 
+    /// Shared fixture: converts a byte slice into a Soroban `Bytes` value.
     fn bytes(env: &Env, s: &[u8]) -> Bytes {
         Bytes::from_slice(env, s)
     }
@@ -51,6 +53,8 @@ mod oracle_event_compat_tests {
         }
     }
 
+    /// Shared fixture: registers the oracle contract with a mock registry and
+    /// initializes it, returning the oracle contract id and admin address.
     fn setup(env: &Env) -> (Address, Address) {
         env.mock_all_auths();
         let oracle_id = env.register_contract(None, OracleContract);

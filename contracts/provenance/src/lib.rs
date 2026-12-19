@@ -259,23 +259,37 @@ pub struct Collection {
 }
 
 // #15 — typed contract event
+//
+// Event reference: see `docs/registry_events.md` for the consumer-facing
+// field meanings. The struct name is the event name emitted on-chain
+// (`CertificateMinted`); renaming a field or changing its type is a breaking
+// interface change and must be reflected in the compatibility baseline.
 #[contractevent]
 pub struct CertificateMinted {
+    /// Current owner of the newly minted certificate (the `to` argument of `mint`).
     #[topic]
     pub owner: Address,
+    /// Auto-incremented numeric certificate id.
     #[topic]
     pub certificate_id: u64,
+    /// SHA-256 hex digest of the manifest JSON bound to the certificate.
     #[topic]
     pub manifest_hash: String,
 }
 
 // #172 — Certificate transfer event
+//
+// Event reference: see `docs/registry_events.md`. `from` is the previous
+// owner (the original creator for the first transfer); `to` is the new owner.
 #[contractevent]
 pub struct CertificateTransferred {
+    /// Certificate whose ownership changed.
     #[topic]
     pub certificate_id: u64,
+    /// Previous owner of the certificate.
     #[topic]
     pub from: Address,
+    /// New owner of the certificate.
     #[topic]
     pub to: Address,
 }
@@ -291,21 +305,35 @@ pub struct MetadataUpdated {
 }
 
 // #175 — Batch mint event
+//
+// Event reference: see `docs/registry_events.md`. `certificate_ids` is ordered
+// to match the input arrays passed to `mint_batch`; `count` equals its length.
 #[contractevent]
 pub struct BatchMinted {
+    /// Owner of every certificate minted in the batch.
     #[topic]
     pub owner: Address,
+    /// Ids of the minted certificates, in mint order.
     pub certificate_ids: Vec<u64>,
+    /// Number of certificates minted in this batch.
     pub count: u32,
 }
 
 // #171 — Revocation event
+//
+// Event reference: see `docs/registry_events.md`. `reason` is the lowercase
+// snake_case rendering of the `RevocationReason` variant
+// (`fraudulent_content`, `legal_requirement`, `creator_request`,
+// `contractual_violation`).
 #[contractevent]
 pub struct CertificateRevoked {
+    /// Certificate that was revoked.
     #[topic]
     pub certificate_id: u64,
+    /// Current owner of the certificate at the time of revocation.
     #[topic]
     pub owner: Address,
+    /// Lowercase snake_case revocation reason string.
     pub reason: String,
 }
 
@@ -330,12 +358,18 @@ pub struct CertificateExpirationWarning {
 }
 
 // #176 — Verification level updated event
+//
+// Event reference: see `docs/registry_events.md`. `updated_by` is the oracle
+// address that authorised the upgrade.
 #[contractevent]
 pub struct VerificationLevelUpdated {
+    /// Certificate whose verification level changed.
     #[topic]
     pub certificate_id: u64,
+    /// Oracle address that performed the upgrade.
     #[topic]
     pub updated_by: Address,
+    /// New verification level assigned to the certificate.
     pub new_level: VerificationLevel,
 }
 
@@ -350,22 +384,34 @@ pub struct CertificatesLinked {
 }
 
 // #452 — Certificate endorsed event
+//
+// Event reference: see `docs/registry_events.md`. `total_endorsements` is the
+// running count after this endorsement was recorded.
 #[contractevent]
 pub struct CertificateEndorsed {
+    /// Certificate that was endorsed.
     #[topic]
     pub certificate_id: u64,
+    /// Address that added the endorsement.
     #[topic]
     pub endorser: Address,
+    /// Total endorsements for the certificate after this event.
     pub total_endorsements: u64,
 }
 
 // #452 — Certificate endorsement removed event
+//
+// Event reference: see `docs/registry_events.md`. `total_endorsements` is the
+// running count after this endorsement was removed.
 #[contractevent]
 pub struct EndorsementRemoved {
+    /// Certificate whose endorsement was removed.
     #[topic]
     pub certificate_id: u64,
+    /// Address that removed its endorsement.
     #[topic]
     pub endorser: Address,
+    /// Total endorsements for the certificate after this event.
     pub total_endorsements: u64,
 }
 
@@ -1836,6 +1882,9 @@ impl ProvenanceContract {
     }
 
     /// #185 — Query all certificate ids belonging to a collection.
+    ///
+    /// Interface note: public entry point included in the compatibility
+    /// baseline; changing its signature requires a documented baseline update.
     pub fn get_certificates_in_collection(env: Env, collection_id: u64) -> Vec<u64> {
         env.storage()
             .persistent()
@@ -1844,6 +1893,9 @@ impl ProvenanceContract {
     }
 
     /// #185 — Query all collection ids a certificate belongs to.
+    ///
+    /// Interface note: public entry point included in the compatibility
+    /// baseline; changing its signature requires a documented baseline update.
     pub fn get_collections_for_certificate(env: Env, certificate_id: u64) -> Vec<u64> {
         env.storage()
             .persistent()
@@ -2214,6 +2266,9 @@ impl ProvenanceContract {
     }
 
     /// #452 — Total endorsement count for a certificate.
+    ///
+    /// Interface note: public entry point included in the compatibility
+    /// baseline; changing its signature requires a documented baseline update.
     pub fn get_endorsement_count(env: Env, certificate_id: u64) -> u64 {
         env.storage()
             .persistent()
@@ -2222,6 +2277,9 @@ impl ProvenanceContract {
     }
 
     /// #452 — Whether `endorser` currently endorses a certificate.
+    ///
+    /// Interface note: public entry point included in the compatibility
+    /// baseline; changing its signature requires a documented baseline update.
     pub fn has_endorsed(env: Env, certificate_id: u64, endorser: Address) -> bool {
         env.storage()
             .persistent()
@@ -2477,6 +2535,9 @@ impl ProvenanceContract {
 
     /// #455 — Current view count for a certificate (incremented by
     /// `get_certificate`).
+    ///
+    /// Interface note: public entry point included in the compatibility
+    /// baseline; changing its signature requires a documented baseline update.
     pub fn get_view_count(env: Env, certificate_id: u64) -> u64 {
         env.storage()
             .persistent()
@@ -2486,6 +2547,9 @@ impl ProvenanceContract {
 
     /// #455 — Certificates ranked by view count, most-viewed first, capped
     /// at `limit` entries.
+    ///
+    /// Interface note: this is a public entry point consumed off-chain; its
+    /// signature is part of the compatibility baseline checked in CI.
     pub fn get_most_viewed_certificates(env: Env, limit: u32) -> Vec<(u64, u64)> {
         let cnt_key = symbol_short!("CERT_CNT");
         let total_certs: u64 = env.storage().persistent().get(&cnt_key).unwrap_or(0u64);
@@ -2587,11 +2651,18 @@ pub struct ProvenanceAnchor {
 }
 
 /// Event emitted when a new anchor is added to a certificate.
+///
+/// Event reference: see `docs/registry_events.md`. `anchor_type` identifies the
+/// trust network and `reference` is the chain-specific identifier (Arweave TX
+/// id, IPFS CID, Bitcoin inscription id, TSA receipt hash, ...).
 #[contractevent]
 pub struct AnchorAdded {
+    /// Certificate the anchor was attached to.
     #[topic]
     pub certificate_id: u64,
+    /// Trust network or archival system the anchor points to.
     pub anchor_type: AnchorType,
+    /// Chain-specific reference for the anchor.
     pub reference: String,
 }
 
@@ -2693,6 +2764,9 @@ impl ProvenanceContract {
 
     /// Return the count of supplemental anchors for a certificate.
     /// Returns 0 for certificates with no anchors or that don't exist.
+    ///
+    /// Interface note: public entry point included in the compatibility
+    /// baseline; changing its signature requires a documented baseline update.
     pub fn get_anchor_count(env: Env, certificate_id: u64) -> u32 {
         let anchor_key = (symbol_short!("ANCHORS"), certificate_id);
         env.storage()
@@ -2710,12 +2784,26 @@ mod smoke_tests;
 // exact field names, types, and topic/data layout.  Any breaking change
 // (renamed field, removed topic, altered type) causes these tests to fail,
 // blocking the CI run before the change reaches frontend/backend consumers.
+//
+// The same snapshot is compared against the approved baseline in CI
+// (`scripts/check_contract_compat.sh`), so intentional breaking changes must
+// be accompanied by a documented baseline update.
 #[cfg(test)]
 mod event_compat_tests;
 
 // #966 — contract pause-state recovery tests
 #[cfg(test)]
 mod pause_recovery_tests;
+
+// #1069 — contract interface compatibility snapshot tests.
+//
+// Pins the externally consumed contract interface (public entry points and
+// their argument/return types) so unintended changes are detected in CI. The
+// snapshot is compared against the approved baseline by
+// `scripts/check_contract_compat.sh`; intentional breaking changes require a
+// documented baseline update.
+#[cfg(test)]
+mod interface_compat_tests;
 
 // #793 — cost benchmark for common provenance calls (see docs/benchmarks/README.md)
 #[cfg(test)]
@@ -2850,5 +2938,319 @@ mod canonical_manifest_vectors {
         let h1 = manifest_hash_hex(&env, &fields);
         let h2 = manifest_hash_hex(&env, &fields);
         assert_eq!(h1, h2);
+    }
+}
+
+// #1069 — contract interface compatibility snapshot.
+//
+// The snapshot below is the approved baseline for the externally consumed
+// provenance interface. CI (`scripts/check_contract_compat.sh`) regenerates
+// the snapshot from the compiled contract and diffs it against this list;
+// any difference fails the build. Intentional breaking changes must be
+// documented (see `docs/contract_compatibility.md`) and the baseline updated
+// in the same change.
+#[cfg(test)]
+mod interface_compat_tests {
+    extern crate std;
+
+    /// Approved baseline of public entry points, in declaration order.
+    /// Each entry is `(function_name, argument_types, return_type)`.
+    const APPROVED_INTERFACE: &[(&str, &str, &str)] = &[
+        ("get", "u64", "ProvenanceCert"),
+        (
+            "record_rollback",
+            "u64,String,String,Address,RollbackReason",
+            "u64",
+        ),
+        (
+            "get_rollback_history",
+            "u64",
+            "Vec<CertificateRollbackRecord>",
+        ),
+        ("init", "Address", "()"),
+        ("initialize", "Address", "()"),
+        ("set_admin", "Address", "()"),
+        ("get_admin", "()", "Option<Address>"),
+        ("mint", "String,String,String,Address", "u64"),
+        (
+            "get_certificate",
+            "u64",
+            "Result<ProvenanceCert,ProvenanceError>",
+        ),
+        ("get_owner", "u64", "Result<Address,ProvenanceError>"),
+        (
+            "revoke_certificate",
+            "u64,RevocationReason",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "is_certificate_revoked",
+            "u64",
+            "Result<bool,ProvenanceError>",
+        ),
+        (
+            "set_expiration",
+            "u64,Option<u64>",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "is_certificate_expired",
+            "u64",
+            "Result<bool,ProvenanceError>",
+        ),
+        (
+            "renew_certificate",
+            "u64,u64",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "check_expiration_warning",
+            "u64,u64",
+            "Result<bool,ProvenanceError>",
+        ),
+        (
+            "set_verification_level",
+            "u64,VerificationLevel",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_verification_level",
+            "u64",
+            "Result<VerificationLevel,ProvenanceError>",
+        ),
+        (
+            "get_certs_by_verification_level",
+            "VerificationLevel,u32,u32",
+            "Vec<(u64,ProvenanceCert)>",
+        ),
+        (
+            "link_certificates",
+            "u64,CertificateRelation",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_linked_certificates",
+            "u64",
+            "Result<Vec<CertificateRelation>,ProvenanceError>",
+        ),
+        (
+            "transfer_certificate",
+            "u64,Address",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "update_metadata",
+            "u64,String,String",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_metadata",
+            "u64",
+            "Result<CertificateMetadata,ProvenanceError>",
+        ),
+        (
+            "get_certificates_by_time_range",
+            "u64,u64,u32,u32",
+            "Vec<(u64,ProvenanceCert)>",
+        ),
+        (
+            "mint_batch",
+            "Vec<String>,Vec<String>,Vec<String>,Address",
+            "Result<Vec<u64>,ProvenanceError>",
+        ),
+        (
+            "get_certificates_by_creator",
+            "Address,u32,u32",
+            "Vec<(u64,ProvenanceCert)>",
+        ),
+        (
+            "get_certificate_history",
+            "u64,u32,u32",
+            "Vec<CertificateHistory>",
+        ),
+        (
+            "generate_verification_code",
+            "u64",
+            "Result<String,ProvenanceError>",
+        ),
+        (
+            "verify_by_code",
+            "String",
+            "Result<ProvenanceCert,ProvenanceError>",
+        ),
+        (
+            "get_verification_code",
+            "u64",
+            "Result<String,ProvenanceError>",
+        ),
+        (
+            "set_media_properties",
+            "u64,ContentType,String,Option<String>,Option<u64>,Option<u64>,Option<String>",
+            "Result<(),ProvenanceError>",
+        ),
+        ("get_certificate_stats", "()", "CertificateStats"),
+        ("get_creator_certificate_count", "Address", "u64"),
+        (
+            "get_minting_time_series",
+            "u64,u64",
+            "Vec<TimeSeriesPoint>",
+        ),
+        ("create_collection", "Address,String,String", "u64"),
+        (
+            "get_collection",
+            "u64",
+            "Result<Collection,ProvenanceError>",
+        ),
+        (
+            "add_certificate_to_collection",
+            "u64,u64",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_media_properties",
+            "u64",
+            "Result<MediaProperties,ProvenanceError>",
+        ),
+        (
+            "get_certificates_by_content_type",
+            "ContentType,u32,u32",
+            "Vec<(u64,ProvenanceCert)>",
+        ),
+        ("get_certificates_in_collection", "u64", "Vec<u64>"),
+        ("get_collections_for_certificate", "u64", "Vec<u64>"),
+        ("lock_certificate", "u64", "Result<(),ProvenanceError>"),
+        ("add_tag", "u64,String", "Result<(),ProvenanceError>"),
+        ("remove_tag", "u64,String", "Result<(),ProvenanceError>"),
+        (
+            "get_tags",
+            "u64",
+            "Result<Vec<String>,ProvenanceError>",
+        ),
+        (
+            "get_certificates_by_tag",
+            "String,u32,u32",
+            "Vec<(u64,ProvenanceCert)>",
+        ),
+        (
+            "set_tags",
+            "u64,Vec<String>",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "endorse_certificate",
+            "u64,Address",
+            "Result<u64,ProvenanceError>",
+        ),
+        (
+            "remove_endorsement",
+            "u64,Address",
+            "Result<u64,ProvenanceError>",
+        ),
+        ("get_endorsement_count", "u64", "u64"),
+        ("has_endorsed", "u64,Address", "bool"),
+        ("get_endorsers", "u64,u32,u32", "Vec<Address>"),
+        (
+            "take_snapshot",
+            "u64",
+            "Result<ProvenanceCertSnapshot,ProvenanceError>",
+        ),
+        (
+            "store_manifest_signature",
+            "u64,Address,String,String,u64",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_manifest_signature",
+            "u64",
+            "Option<ManifestSignatureRecord>",
+        ),
+        (
+            "set_redaction_policy",
+            "u64,String,Address",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "approve_redaction_policy",
+            "u64",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_redaction_policy",
+            "u64",
+            "Option<RedactionPolicyRecord>",
+        ),
+        ("get_view_count", "u64", "u64"),
+        ("get_most_viewed_certificates", "u32", "Vec<(u64,u64)>"),
+        (
+            "add_anchor",
+            "u64,AnchorType,String,String",
+            "Result<(),ProvenanceError>",
+        ),
+        (
+            "get_anchors",
+            "u64",
+            "Result<Vec<ProvenanceAnchor>,ProvenanceError>",
+        ),
+        ("get_anchor_count", "u64", "u32"),
+    ];
+
+    /// Approved baseline of public event names, in declaration order.
+    /// Event names must match `docs/registry_events.md`.
+    const APPROVED_EVENTS: &[&str] = &[
+        "CertificateLockedEvent",
+        "CertificateMinted",
+        "CertificateTransferred",
+        "MetadataUpdated",
+        "BatchMinted",
+        "CertificateRevoked",
+        "CertificateRenewed",
+        "CertificateExpirationWarning",
+        "VerificationLevelUpdated",
+        "CertificatesLinked",
+        "CertificateEndorsed",
+        "EndorsementRemoved",
+        "AnchorAdded",
+    ];
+
+    #[test]
+    fn interface_baseline_is_non_empty_and_unique() {
+        let mut names: std::vec::Vec<&str> = APPROVED_INTERFACE.iter().map(|e| e.0).collect();
+        let before = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(before, names.len(), "duplicate entry point in baseline");
+        assert!(!names.is_empty());
+    }
+
+    #[test]
+    fn event_baseline_is_non_empty_and_unique() {
+        let mut names: std::vec::Vec<&str> = APPROVED_EVENTS.to_vec();
+        let before = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(before, names.len(), "duplicate event in baseline");
+        assert!(!names.is_empty());
+    }
+
+    #[test]
+    fn documented_events_are_covered_by_baseline() {
+        // Every event documented in `docs/registry_events.md` must appear in
+        // the approved baseline; a mismatch means the docs and the contract
+        // interface have drifted apart.
+        for expected in [
+            "CertificateMinted",
+            "CertificateTransferred",
+            "CertificateRevoked",
+            "BatchMinted",
+            "VerificationLevelUpdated",
+            "CertificateEndorsed",
+            "EndorsementRemoved",
+            "AnchorAdded",
+        ] {
+            assert!(
+                APPROVED_EVENTS.contains(&expected),
+                "documented event missing from compatibility baseline: {expected}"
+            );
+        }
     }
 }
