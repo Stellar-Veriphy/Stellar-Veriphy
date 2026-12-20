@@ -1,0 +1,76 @@
+# Optional and experimental checks for release candidates. Failures are reported
+# for review but never block a release; required checks are in
+# release-validation.yml. See RELEASE.md, "Release candidate validation".
+name: Release optional checks
+
+on:
+  push:
+    branches: ["release/**"]
+  pull_request:
+    branches: ["release/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-optional-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  e2e:
+    name: Browser tests (optional)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter frontend exec playwright install --with-deps chromium
+      - run: pnpm build:frontend
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Browser tests (optional)" --log test-reports/e2e.log -- pnpm --filter frontend exec playwright test --project=chromium
+        env:
+          CI: true
+          PLAYWRIGHT_WEB_SERVER_COMMAND: pnpm start
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: release-e2e-failure-reports
+          path: |
+            test-reports/
+            frontend/playwright-report/
+            frontend/test-results/
+
+  mutation:
+    name: Mutation tests (experimental)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Mutation tests (experimental)" --log test-reports/mutation.log -- pnpm test:mutation
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: release-mutation-failure-reports
+          path: |
+            test-reports/
+            packages/shared/reports/
