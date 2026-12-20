@@ -28,9 +28,9 @@ The staging environment mirrors the production setup with:
 ### Prerequisites
 
 - Docker and Docker Compose 20.10+
-- Node.js 20+
-- pnpm 10.18.2+
-- Rust 1.75+ (for contract development)
+- Node.js 20 or 22
+- pnpm 10.18.2
+- Current stable Rust (for contract development)
 
 ### Starting the Staging Environment Locally
 

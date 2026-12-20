@@ -8,7 +8,7 @@
 # ============================================================================
 # Stage 1: Contract Builder
 # ============================================================================
-FROM rust:1.75-slim as contract-builder
+FROM rust:1-slim as contract-builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y \
@@ -51,15 +51,17 @@ WORKDIR /app
 
 # Copy package files
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
-COPY packages/shared/package.json ./packages/shared/ 2>/dev/null || true
+COPY packages/shared/package.json ./packages/shared/
 
 # Install dependencies
-RUN pnpm install --frozen-lockfile
+# --ignore-scripts skips the husky hook setup, which needs a git checkout.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Copy source code
 COPY frontend/ ./frontend/
-COPY packages/ ./packages/ 2>/dev/null || true
+COPY packages/ ./packages/
 COPY tsconfig.base.json ./
 
 # Copy built contracts from previous stage
@@ -87,15 +89,15 @@ WORKDIR /app
 # Copy package files
 COPY --chown=appuser:appuser package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY --chown=appuser:appuser frontend/package.json ./frontend/
+COPY --chown=appuser:appuser packages/shared/package.json ./packages/shared/
 
 # Install production dependencies only
-RUN pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 
 # Copy built frontend from builder stage
 COPY --from=frontend-builder --chown=appuser:appuser /app/frontend/.next ./frontend/.next
 COPY --from=frontend-builder --chown=appuser:appuser /app/frontend/public ./frontend/public
-COPY --from=frontend-builder --chown=appuser:appuser /app/frontend/next.config.js ./frontend/ 2>/dev/null || true
-COPY --from=frontend-builder --chown=appuser:appuser /app/frontend/next.config.mjs ./frontend/ 2>/dev/null || true
+COPY --from=frontend-builder --chown=appuser:appuser /app/frontend/next.config.ts ./frontend/
 
 # Copy built contracts
 COPY --from=contract-builder --chown=appuser:appuser /build/contracts/oracle/target/wasm32-unknown-unknown/release/*.wasm ./contracts/oracle/

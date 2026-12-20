@@ -110,6 +110,18 @@ jobs:
           path: |
             test-reports/
 
+  # Builds from tracked files only, so no dependency or build cache is restored.
+  clean-build:
+    name: Clean build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-clean-build.mjs
+
   contracts:
     name: Contract (${{ matrix.contract }})
     runs-on: ubuntu-latest

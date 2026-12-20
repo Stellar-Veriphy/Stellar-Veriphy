@@ -6,7 +6,7 @@ Addresses issue #397. Step-by-step guide for deploying the Soroban contracts and
 
 Prerequisites (see also the root [README](../README.md#-getting-started)):
 
-- Node.js 20+
+- Node.js 20 or 22
 - pnpm (`packageManager` pinned to `pnpm@10.18.2` in [package.json](../package.json))
 - Rust (latest stable) + Cargo, with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
 - [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli)

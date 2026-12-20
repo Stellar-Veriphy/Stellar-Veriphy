@@ -80,7 +80,7 @@ Multi-stage production Dockerfile with three stages:
 
 **Stage 1: Contract Builder**
 
-- Base: `rust:1.75-slim`
+- Base: `rust:1-slim` (current stable, matching CI)
 - Installs Rust toolchain and wasm32 target
 - Builds all three Soroban contracts (oracle, provenance, registry)
 - Outputs optimized WASM files
