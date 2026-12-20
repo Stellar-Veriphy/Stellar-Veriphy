@@ -68,3 +68,7 @@ Rollback only works one step back — it flips to "the other color," which is on
 ## Notifications
 
 The `notify` job runs regardless of deploy outcome (`if: always()`), writes a per-run summary (staging/production result) to the workflow's GitHub Step Summary, and posts the same summary to Slack if `SLACK_WEBHOOK_URL` is configured.
+
+## Production alerts
+
+Before promoting a release, confirm alert routing for the target environment. Ownership, severity and escalation are defined in [alert-ownership.md](../operations/alert-ownership.md).

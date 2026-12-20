@@ -11,6 +11,8 @@ Written so an on-call engineer without deep platform knowledge can act.
 | Subject Expert          | Contracts or frontend maintainer | Diagnoses and fixes                         |
 | Scribe                  | Anyone available                 | Keeps the timeline in the incident issue    |
 
+Each alert has an owning role and first action in [alert-ownership.md](../operations/alert-ownership.md).
+
 ## Severity
 
 - **SEV1** – Verification or issuance down for all users, or security breach. Respond immediately.

@@ -79,3 +79,27 @@ test("latency objectives name real stages, use bucket boundaries and set a revie
     for (const target of targets) assert.ok(allowed.includes(target), `${target}s is not a bucket`);
   }
 });
+
+test("every alert has an owner role and a documented initial action", () => {
+  const rules = read("infra/prometheus/alerts.yml").split("- alert: ").slice(1);
+  const doc = read("docs/operations/alert-ownership.md");
+  assert.ok(rules.length > 0);
+  for (const rule of rules) {
+    const name = rule.split("\n")[0].trim();
+    const labels = /labels: \{ severity: (\w+), owner: ([a-z-]+) \}/.exec(rule);
+    assert.ok(labels, `${name} needs severity and owner labels`);
+    const [, severity, owner] = labels;
+    assert.ok(doc.includes(`(\`${owner}\`)`), `${name}: role ${owner} is not documented`);
+
+    const [critical, warnings] = doc
+      .split("## Critical alerts")[1]
+      .split("## Escalation")[0]
+      .split("## Warning alerts");
+    const table = severity === "page" ? critical : warnings;
+    const row = table.split("\n").find((line) => line.startsWith(`| \`${name}\``));
+    assert.ok(row, `${name} has no row in the ${severity} table`);
+    const [, , role, action] = row.split("|").map((cell) => cell.trim());
+    assert.equal(role.toLowerCase().replaceAll(" ", "-"), owner, `${name}: owner mismatch`);
+    assert.ok(action, `${name} has no initial action`);
+  }
+});
