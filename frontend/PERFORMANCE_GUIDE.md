@@ -13,6 +13,10 @@ The performance monitoring system provides:
 - **Performance reporting**: Summarize and report metrics
 - **Threshold detection**: Alert on performance degradation
 
+## Latency objectives
+
+Server-side targets for the upload and verification journeys, including the measured operation, percentile, measurement source and review cadence, are defined in [docs/operations/latency-objectives.md](../docs/operations/latency-objectives.md). This guide covers browser-side instrumentation.
+
 ## Architecture
 
 ### Web Vitals

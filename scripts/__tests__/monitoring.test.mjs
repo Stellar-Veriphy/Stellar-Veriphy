@@ -52,3 +52,30 @@ test("the public lookup selector matches the real lookup routes and no admin rou
     matched.join(", ")
   );
 });
+
+test("latency objectives name real stages, use bucket boundaries and set a review cadence", () => {
+  const doc = read("docs/operations/latency-objectives.md");
+  const pipeline = read("frontend/lib/server/pipeline-observability.ts");
+  const backend = read("backend/src/lib/metrics.ts");
+  assert.match(doc, /## Review cadence/);
+  assert.match(doc, /Measurement source/);
+  assert.deepEqual(unknownMetrics(doc), []);
+
+  const buckets = (source, pattern) => pattern.exec(source)[1].split(",").map(Number);
+  const stageBuckets = buckets(pipeline, /HISTOGRAM_BUCKETS = \[([^\]]+)\]/);
+  const httpBuckets = buckets(
+    backend,
+    /sv_http_request_duration_seconds[\s\S]*?buckets: \[([^\]]+)\]/
+  );
+
+  const rows = doc.split("\n").filter((line) => /^\| [UV]\d/.test(line));
+  assert.ok(rows.length >= 6, "expected objectives for both journeys");
+  for (const row of rows) {
+    const stage = /`((?:upload|storage|verification)\.[a-z_]+)`/.exec(row)?.[1];
+    if (stage) assert.ok(pipeline.includes(`"${stage}"`), `unknown stage ${stage}`);
+    const targets = [...row.matchAll(/≤ ([\d.]+) s/g)].map((m) => Number(m[1]));
+    assert.equal(targets.length, 2, `${row} needs a p95 and a p99 target`);
+    const allowed = row.includes("sv_http_") ? httpBuckets : stageBuckets;
+    for (const target of targets) assert.ok(allowed.includes(target), `${target}s is not a bucket`);
+  }
+});
