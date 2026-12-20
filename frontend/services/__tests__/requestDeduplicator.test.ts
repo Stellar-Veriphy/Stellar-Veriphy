@@ -16,7 +16,10 @@ describe("RequestDeduplicator", () => {
 
   beforeEach(() => {
     deduplicator = new RequestDeduplicator({ maxPendingTime: 100 });
-    jest.clearAllTimers();
+  });
+
+  afterEach(() => {
+    deduplicator.clear();
   });
 
   // ---------------------------------------------------------------------------
@@ -366,6 +369,10 @@ describe("createDedupFunction", () => {
 
 describe("globalDeduplicator", () => {
   beforeEach(() => {
+    globalDeduplicator.clear();
+  });
+
+  afterEach(() => {
     globalDeduplicator.clear();
   });
 
