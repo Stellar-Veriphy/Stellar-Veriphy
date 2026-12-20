@@ -1,4 +1,4 @@
-import { verificationErrorFromFailure } from "../verification-errors.js";
+import { VERIFICATION_RESULT_CLASSES, verificationErrorFromFailure } from "../verification-errors.js";
 import { ObjectId, type Db, type UpdateFilter, type WithId } from "mongodb";
 import type { Logger } from "../lib/logger.js";
 import {
@@ -11,6 +11,7 @@ import {
   jobsResumed,
   jobsStalled,
   jobsStarted,
+  verificationResults,
 } from "../lib/metrics.js";
 import { backoffDelay } from "../lib/retry.js";
 import {
@@ -106,6 +107,13 @@ const SUMMARY_PROJECTION = {
 } as const;
 
 const UNLOCK = { lockedBy: "", lockedAt: "", heartbeatAt: "" } as const;
+
+/** Counts a verification that will not be retried, by bounded category only (#1124). */
+function countVerificationFailure(err: unknown): void {
+  const { code } = verificationErrorFromFailure(err);
+  const result = VERIFICATION_RESULT_CLASSES[code];
+  if (result) verificationResults.inc({ result, category: code.toLowerCase() });
+}
 
 export interface QueueStatsOptions {
   retryLoopThreshold: number;
@@ -353,6 +361,7 @@ export class JobQueue {
       return false;
     }
     jobsFinished.inc({ queue: job.queue, type: job.type, outcome: "succeeded" });
+    if (job.queue === "verification") verificationResults.inc({ result: "succeeded", category: "none" });
     jobDuration.observe({ queue: job.queue, type: job.type, outcome: "succeeded" }, durationMs / 1000);
     return true;
   }
@@ -386,6 +395,7 @@ export class JobQueue {
     jobFailures.inc({ queue: job.queue, type: job.type, code: entry.code });
     jobsFinished.inc({ queue: job.queue, type: job.type, outcome });
     jobDuration.observe({ queue: job.queue, type: job.type, outcome }, durationMs / 1000);
+    if (dead && job.queue === "verification") countVerificationFailure(err);
 
     if (dead && job.queue === "verification" && job.correlationId) {
       const failure = verificationErrorFromFailure(err);
@@ -441,6 +451,7 @@ export class JobQueue {
       jobsStalled.inc({ queue: job.queue, type: job.type });
       jobFailures.inc({ queue: job.queue, type: job.type, code: "STALLED" });
       jobsFinished.inc({ queue: job.queue, type: job.type, outcome });
+      if (dead && job.queue === "verification") countVerificationFailure({ code: "STALLED" });
       this.log.warn(dead ? "stalled job moved to dead-letter" : "stalled job requeued", {
         ...this.jobFields(job),
         errorCode: "STALLED",

@@ -23,6 +23,7 @@
     "build:frontend:analyze": "pnpm --filter frontend run build:analyze",
     "build:contracts": "cd contracts/oracle && stellar contract build && cd ../provenance && stellar contract build && cd ../registry && stellar contract build",
     "bench:contracts": "node scripts/benchmark-contracts.mjs",
+    "test:monitoring": "node --test scripts/__tests__/monitoring.test.mjs",
     "test:bench-tools": "node --test scripts/__tests__/contract-benchmark.test.mjs",
     "docs:contracts": "cargo doc --manifest-path contracts/oracle/Cargo.toml --no-deps && cargo doc --manifest-path contracts/provenance/Cargo.toml --no-deps && cargo doc --manifest-path contracts/registry/Cargo.toml --no-deps",
     "check:frontend": "pnpm --filter frontend lint",
