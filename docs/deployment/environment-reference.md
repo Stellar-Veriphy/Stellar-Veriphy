@@ -260,4 +260,6 @@ These only affect the named tool and are documented in its header: `scripts/ops/
 
 ## Keeping this current
 
+Startup rules for these keys are described in [startup validation](./startup-validation.md).
+
 `node --test scripts/__tests__/environment-reference.test.mjs` fails when backend, frontend or Compose code reads a key that is not listed here, or when a secret key is given an example value.

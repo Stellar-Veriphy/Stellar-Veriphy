@@ -27,6 +27,10 @@ before building or uploading. It validates the network, public key, and Oracle
 contract ID and reports all configuration problems before any deployment
 action.
 
+## Startup validation
+
+The backend and the container image check their configuration before starting and name any missing or invalid key. See [startup validation](docs/deployment/startup-validation.md).
+
 ## Deployment Steps
 
 ### 1. Build the Contract

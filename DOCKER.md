@@ -194,7 +194,7 @@ docker run -d -p 3000:3000 --name stellarveriphy stellarveriphy:latest
 ```bash
 docker run -p 3000:3000 \
   -e NEXT_PUBLIC_NETWORK=testnet \
-  -e NEXT_PUBLIC_ORACLE_CONTRACT_ID=CXXXXXXX \
+  -e NEXT_PUBLIC_ORACLE_CONTRACT_ID="$ORACLE_CONTRACT_ID" \
   stellarveriphy:latest
 ```
 
@@ -378,7 +378,7 @@ Override environment variables:
 # Create .env file in project root
 cat > .env << EOF
 NEXT_PUBLIC_NETWORK=futurenet
-NEXT_PUBLIC_ORACLE_CONTRACT_ID=CXXXXXXX
+NEXT_PUBLIC_ORACLE_CONTRACT_ID=
 EOF
 
 # Docker Compose automatically loads .env
@@ -468,6 +468,10 @@ A fatal problem stops the container right away with a `FATAL:` line and a `Remed
 | `NEXT_PUBLIC_NETWORK` missing or not `testnet`/`mainnet`/`futurenet`                         | FATAL    | Set the variable                                                         |
 | Data directory (`VERIPHY_DATA_DIR`, default `/app/frontend/.data`) not writable by `appuser` | FATAL    | Mount a volume owned by `appuser`, or point `VERIPHY_DATA_DIR` elsewhere |
 | `.next` build output missing                                                                 | FATAL    | Rebuild the image with `--no-cache`                                      |
+| RPC URL for the active network set but not `http(s)` | FATAL | Fix the URL |
+| `NEXT_PUBLIC_*_CONTRACT_ID` set but not a `C...` contract ID | FATAL | Fix the ID or leave it unset |
+| `PORT` not a number | FATAL | Set a port number |
+| `NEXT_PUBLIC_MOCK_WALLET=true` on mainnet | FATAL | Unset it |
 | Only the legacy `NEXT_PUBLIC_STELLAR_NETWORK` is set                                         | WARN     | Rename it to `NEXT_PUBLIC_NETWORK`                                       |
 | RPC URL for the active network missing                                                       | WARN     | Set `NEXT_PUBLIC_<NETWORK>_RPC_URL`                                      |
 | Contract IDs missing                                                                         | WARN     | Set `NEXT_PUBLIC_{ORACLE,PROVENANCE,REGISTRY}_CONTRACT_ID`               |
