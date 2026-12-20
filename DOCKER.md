@@ -38,7 +38,7 @@ This guide explains how to use Docker for development and deployment of the Stel
 docker build -t stellarveriphy:latest .
 
 # Run the container
-docker run -p 3000:3000 stellarveriphy:latest
+docker run -p 3000:3000 -e NEXT_PUBLIC_NETWORK=testnet stellarveriphy:latest
 
 # Access the application
 open http://localhost:3000
@@ -397,7 +397,7 @@ docker compose --env-file .env.production up
 
 ### Required Variables
 
-None. The application has defaults for all variables.
+`NEXT_PUBLIC_NETWORK` (`testnet`, `mainnet` or `futurenet`). The entrypoint stops the container without it; the Compose files already set it. Every supported key is listed in the [environment configuration reference](./docs/deployment/environment-reference.md).
 
 ### Optional Variables
 
@@ -406,7 +406,6 @@ None. The application has defaults for all variables.
 | `NODE_ENV`                           | `production`                                                | Node environment            |
 | `PORT`                               | `3000`                                                      | Application port            |
 | `HOSTNAME`                           | `0.0.0.0`                                                   | Bind hostname               |
-| `NEXT_PUBLIC_NETWORK`                | `testnet`                                                   | Stellar network             |
 | `NEXT_PUBLIC_TESTNET_RPC_URL`        | `https://soroban-testnet.stellar.org`                       | Testnet RPC                 |
 | `NEXT_PUBLIC_MAINNET_RPC_URL`        | `https://mainnet.stellar.validationcloud.io/v1/soroban/rpc` | Mainnet RPC                 |
 | `NEXT_PUBLIC_FUTURENET_RPC_URL`      | `https://rpc-futurenet.stellar.org`                         | Futurenet RPC               |

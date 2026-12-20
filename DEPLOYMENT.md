@@ -10,6 +10,8 @@ This document provides step-by-step instructions for deploying the Provenance co
 
 ## Environment Variables
 
+This section covers contract deployment only. For every key used by the backend, frontend and containers, see the [environment configuration reference](docs/deployment/environment-reference.md).
+
 The following environment variables must be set before deployment:
 
 - `STELLAR_NETWORK`: The network to deploy to (`testnet`, `futurenet`, `mainnet`, or `local`)
