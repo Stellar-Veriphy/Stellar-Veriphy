@@ -1,4 +1,4 @@
-import { type VerificationFailure, verificationAction } from "@/lib/verificationErrors";
+import { verificationAction,type VerificationFailure } from "@/lib/verificationErrors";
 
 export type VerificationPhase = "submitted" | "pending" | "processing" | "verified" | "rejected" | "cancelled" | "failed" | "expired";
 export interface VerificationStatus {
@@ -35,6 +35,17 @@ const terminal = new Set<VerificationPhase>(["verified", "rejected", "cancelled"
 export const DEFAULT_VERIFICATION_CACHE_TTL_MS = 5_000;
 export class VerificationStatusApiError extends Error {
   constructor(readonly status: number) { super(status === 409 ? "Verification can no longer be cancelled." : status === 401 || status === 403 ? "You are not authorized to cancel this verification." : "Verification service is temporarily unavailable."); }
+}
+/** The client stopped waiting for a result. This says nothing about the outcome of the verification. */
+export class VerificationTimeoutError extends Error {
+  constructor() {
+    super("No result yet. Check the status again to see whether verification has finished.");
+    this.name = "VerificationTimeoutError";
+  }
+}
+/** The backend ended the request because the provider did not answer in time, so no verdict exists. */
+export function isProviderTimeout(status: VerificationStatus | null): boolean {
+  return status?.phase === "failed" && status.failure?.code === "PROVIDER_TIMEOUT";
 }
 interface PollRecord {
   opts: WatchOptions;
@@ -92,7 +103,7 @@ export class VerificationStatusService {
     record.timeout = setTimeout(() => {
       if (record.stopped) return;
       this.unwatch(jobId);
-      opts.onError?.(new Error("Status polling paused. Refresh to check this verification again."), jobId);
+      opts.onError?.(new VerificationTimeoutError(), jobId);
     }, opts.timeoutMs ?? 300_000);
     void tick();
     return () => { if (this.polls.get(jobId) === record) this.unwatch(jobId); };
