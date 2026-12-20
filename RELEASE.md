@@ -94,6 +94,29 @@ Environment variables required for manual releases:
 
 - `GITHUB_TOKEN` - GitHub personal access token with repo and release permissions
 
+## Release candidate validation
+
+Cut a candidate as `release/vX.Y.Z`. Pushes to `release/**` and pull requests
+targeting it run two workflows; both can also be started manually from the
+Actions tab.
+
+**Required** — [`release-validation.yml`](.github/workflows/release-validation.yml).
+Do not publish unless its **Release gate** job passes.
+
+| Job               | Checks                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Assurance         | Secret scan, dependency-license inventory, security headers                                         |
+| Repository checks | Package boundaries, CI tooling and deployment config tests, manifest examples, compatibility matrix |
+| Node suites       | Frontend lint, typecheck, shared, backend and frontend tests, frontend and backend builds           |
+| Contracts         | `cargo fmt`, `clippy`, release Wasm build and tests for each contract                               |
+
+**Optional** — [`release-optional-checks.yml`](.github/workflows/release-optional-checks.yml):
+Playwright browser tests and Stryker mutation tests. Failures are worth reading
+but do not block the release.
+
+To enforce the gate, add a branch protection rule for `release/**` that requires
+the **Release gate** status check.
+
 ## Release Notes
 
 Supported releases must pass the [release assurance and artifact verification

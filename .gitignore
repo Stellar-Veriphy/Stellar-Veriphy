@@ -13,6 +13,7 @@ target/
 coverage/
 test-results/
 reports/
+test-reports/
 .bundle-reports/
 .stryker-tmp/
 logs/

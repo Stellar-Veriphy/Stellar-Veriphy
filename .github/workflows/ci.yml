@@ -21,22 +21,25 @@ env:
   CACHE_VERSION: v1
 
 jobs:
-  # Dependency-free consistency checks; no install step needed.
-  repository:
-    name: Repository checks
+  # Needs no dependency install, so it reports even when the lockfile is stale.
+  repo-checks:
+    name: Repository checks (package boundaries, CI tooling)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: node --test scripts/__tests__/check-changelog.test.mjs
-      - run: node scripts/check-changelog.mjs
-      - run: node --test scripts/__tests__/check-ci-docs.test.mjs
-      - run: node scripts/check-ci-docs.mjs
-      - run: node --test scripts/__tests__/check-runtime-matrix.test.mjs
-      - run: node scripts/check-runtime-matrix.mjs
-      - run: node --test scripts/__tests__/check-clean-build.test.mjs
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Package boundaries" --log test-reports/boundaries.log -- node scripts/check-package-boundaries.mjs
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "CI tooling tests" --log test-reports/ci-tools.log -- node --test scripts/__tests__/run-with-report.test.mjs scripts/__tests__/package-boundaries.test.mjs
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: repo-check-failure-reports
+          path: test-reports/
 
   frontend:
     name: Frontend (lint, build, test)
@@ -70,9 +73,20 @@ jobs:
           restore-keys: |
             nextjs-${{ env.CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
-      - run: pnpm check:frontend
-      - run: pnpm build:frontend
-      - run: pnpm --filter frontend test:coverage
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend lint" --log "$GITHUB_WORKSPACE/test-reports/frontend-lint.log" -- pnpm check:frontend
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend build" --log "$GITHUB_WORKSPACE/test-reports/frontend-build.log" -- pnpm build:frontend
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend unit tests (Jest)" --log "$GITHUB_WORKSPACE/test-reports/frontend-jest.log" -- pnpm --filter frontend test:coverage
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: frontend-failure-reports
+          path: |
+            test-reports/
+            frontend/coverage/
 
   backend:
     name: Backend (build)
@@ -86,7 +100,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build:backend
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Backend build" --log "$GITHUB_WORKSPACE/test-reports/backend-build.log" -- pnpm build:backend
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: backend-failure-reports
+          path: |
+            test-reports/
 
   # Builds from tracked files only, so no dependency or build cache is restored.
   clean-build:
@@ -131,19 +153,23 @@ jobs:
 
       - name: Format
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo fmt --check
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} format" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-fmt.log" -- cargo fmt --check
 
       - name: Clippy
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo clippy --target wasm32-unknown-unknown --release -- -D warnings
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} clippy" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-clippy.log" -- cargo clippy --target wasm32-unknown-unknown --release -- -D warnings
 
       - name: Build
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo build --target wasm32-unknown-unknown --release
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} build" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-build.log" -- cargo build --target wasm32-unknown-unknown --release
 
       - name: Test
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo test --lib
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} tests" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-test.log" -- cargo test --lib
 
       # Event payload compatibility: runs the event_compat_tests module in
       # isolation so a breaking event change is surfaced with a clear test
@@ -151,4 +177,13 @@ jobs:
       # first renamed symbol, removed topic, or altered field type.
       - name: Event compatibility
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo test --lib event_compat
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} event compatibility" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-event-compat.log" -- cargo test --lib event_compat
+
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: contract-${{ matrix.contract }}-failure-reports
+          path: |
+            test-reports/

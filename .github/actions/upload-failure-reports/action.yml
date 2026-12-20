@@ -1,0 +1,28 @@
+name: Upload failure reports
+description: Keep the reports of a failed job and link them from its summary.
+
+inputs:
+  name:
+    description: Artifact name, unique within the workflow run
+    required: true
+  path:
+    description: Files or directories to keep
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: upload
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ignore
+        retention-days: 14
+
+    - if: steps.upload.outputs.artifact-url != ''
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ inputs.name }}
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: echo "📎 [Download ${ARTIFACT_NAME}](${ARTIFACT_URL})" >> "$GITHUB_STEP_SUMMARY"

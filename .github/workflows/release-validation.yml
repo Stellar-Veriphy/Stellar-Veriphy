@@ -1,0 +1,146 @@
+# Required checks for release candidates. Every job here must pass before a
+# release is published; non-blocking checks live in release-optional-checks.yml.
+# See RELEASE.md, "Release candidate validation".
+name: Release validation
+
+on:
+  push:
+    branches: ["release/**"]
+  pull_request:
+    branches: ["release/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  # Secret scan, license inventory and security headers.
+  assurance:
+    name: Assurance
+    uses: ./.github/workflows/release-assurance.yml
+
+  repository:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Package boundaries" --log test-reports/boundaries.log -- pnpm check:boundaries
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "CI tooling tests" --log test-reports/ci-tools.log -- pnpm test:ci-tools
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Deployment config tests" --log test-reports/deployment-config.log -- pnpm test:deployment-config
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Manifest examples" --log test-reports/manifest-examples.log -- pnpm validate:manifest-examples
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Compatibility matrix" --log test-reports/compatibility.log -- pnpm check:compatibility
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: release-repository-failure-reports
+          path: test-reports/
+
+  node:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: lint, suite: Frontend lint, command: "pnpm check:frontend" }
+          - { id: typecheck, suite: Typecheck, command: "pnpm typecheck" }
+          - {
+              id: shared-test,
+              suite: Shared tests,
+              command: "pnpm --filter @stellarveriphy/shared test",
+            }
+          - { id: backend-test, suite: Backend tests, command: "pnpm --filter backend test" }
+          - {
+              id: frontend-test,
+              suite: Frontend tests,
+              command: "pnpm --filter frontend test:coverage",
+            }
+          - { id: frontend-build, suite: Frontend build, command: "pnpm build:frontend" }
+          - { id: backend-build, suite: Backend build, command: "pnpm build:backend" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "${{ matrix.suite }}" --log "test-reports/${{ matrix.id }}.log" -- ${{ matrix.command }}
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: release-${{ matrix.id }}-failure-reports
+          path: |
+            test-reports/
+            packages/shared/test-results/
+            frontend/coverage/
+
+  contracts:
+    name: Contract (${{ matrix.contract }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        contract: [oracle, provenance, registry]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - name: Format, lint, build and test
+        working-directory: contracts/${{ matrix.contract }}
+        shell: bash
+        env:
+          CONTRACT: ${{ matrix.contract }}
+        run: |
+          check() {
+            node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" \
+              --suite "Contract $CONTRACT $1" \
+              --log "$GITHUB_WORKSPACE/test-reports/$CONTRACT-$1.log" -- "${@:2}"
+          }
+          check format cargo fmt --check
+          check clippy cargo clippy --target wasm32-unknown-unknown --release -- -D warnings
+          check build cargo build --target wasm32-unknown-unknown --release
+          check tests cargo test --lib
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: release-contract-${{ matrix.contract }}-failure-reports
+          path: test-reports/
+
+  # Single status to require in branch protection.
+  release-gate:
+    name: Release gate
+    if: always()
+    needs: [assurance, repository, node, contracts]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every release check to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null
