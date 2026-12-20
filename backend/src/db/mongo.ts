@@ -100,18 +100,18 @@ function instrument(client: MongoClient, log: Logger): void {
     const pool = pools.get(event.address);
     if (pool) {
       pool.total = Math.max(0, pool.total - 1);
-      pool.checkedOut.delete(event.connectionId);
+      pool.checkedOut.delete(Number(event.connectionId));
     }
     publishPoolMetrics();
   });
 
   client.on("connectionCheckedOut", (event) => {
-    pools.get(event.address)?.checkedOut.add(event.connectionId);
+    pools.get(event.address)?.checkedOut.add(Number(event.connectionId));
     publishPoolMetrics();
   });
 
   client.on("connectionCheckedIn", (event) => {
-    pools.get(event.address)?.checkedOut.delete(event.connectionId);
+    pools.get(event.address)?.checkedOut.delete(Number(event.connectionId));
     publishPoolMetrics();
   });
 

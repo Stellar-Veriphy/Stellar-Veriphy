@@ -16,16 +16,16 @@ export interface MaintenanceState {
   /** "env" when forced by MAINTENANCE_MODE, "operator" when set via the admin API. */
   source: "env" | "operator" | "off";
   message: string;
-  startedAt?: string;
-  endsAt?: string;
+  startedAt?: string | undefined;
+  endsAt?: string | undefined;
   pauseJobs: boolean;
-  updatedBy?: string;
+  updatedBy?: string | undefined;
 }
 
 export interface EnableMaintenanceInput {
-  message?: string;
-  endsAt?: Date;
-  pauseJobs?: boolean;
+  message?: string | undefined;
+  endsAt?: Date | undefined;
+  pauseJobs?: boolean | undefined;
 }
 
 /**

@@ -11,6 +11,8 @@ export const Collections = {
   rateLimitBuckets: "rate_limit_buckets",
   migrationCheckpoints: "migration_checkpoints",
   softDeletedVerifications: "soft_deleted_verifications",
+  accessRequests: "access_requests",
+  idempotencyKeys: "idempotency_keys",
 } as const;
 
 // --- Verifications -----------------------------------------------------------
@@ -96,6 +98,38 @@ export interface VerificationSessionDoc {
 export interface ArchivedSessionDoc extends VerificationSessionDoc {
   archivedAt: Date;
   archiveReason: "idle" | "completed";
+}
+
+// --- Access requests ---------------------------------------------------------
+
+export type AccessRequestState = "pending" | "approved" | "denied";
+
+export interface AccessRequestDoc {
+  _id?: ObjectId;
+  requestId: string;
+  requester: string;
+  scope: string;
+  reason: string | null;
+  resource: string | null;
+  state: AccessRequestState;
+  createdAt: Date;
+  updatedAt: Date;
+  reviewedAt: Date | null;
+  reviewedBy: string | null;
+  reviewNote: string | null;
+}
+
+// --- Idempotency -------------------------------------------------------------
+
+/** Stored response for a retried write, unique per (scope, key). */
+export interface IdempotencyDoc {
+  _id?: ObjectId;
+  scope: string;
+  key: string;
+  requestHash: string;
+  response: Record<string, unknown>;
+  createdAt: Date;
+  expiresAt: Date;
 }
 
 // --- Jobs --------------------------------------------------------------------
@@ -232,7 +266,7 @@ export interface WebhookAttemptEntry {
   at: Date;
   durationMs: number;
   /** HTTP status, when the endpoint answered. */
-  httpStatus?: number;
+  httpStatus?: number | undefined;
   outcome: "delivered" | "retry" | "failed";
   errorCode?: string;
   error?: string;
@@ -253,7 +287,7 @@ export interface WebhookDeliveryDoc {
   maxAttempts: number;
   /** Most recent attempts, newest last (capped). */
   attemptHistory: WebhookAttemptEntry[];
-  lastError?: { code: string; message: string; httpStatus?: number; at: Date };
+  lastError?: { code: string; message: string; httpStatus?: number | undefined; at: Date };
   jobId?: ObjectId;
   manualRedeliveries?: number;
   createdAt: Date;

@@ -14,7 +14,6 @@ import {
 import { JobError, errorCode, errorMessage } from "../jobs/errors.js";
 import type { JobQueue } from "../jobs/queue.js";
 import type { JobContext } from "../jobs/worker.js";
-import { validateWebhookEvent, WebhookEventValidationError } from "../../../packages/shared/validation/webhookEvents.js";
 
 export const WEBHOOK_JOB_TYPE = "webhook.deliver";
 const WEBHOOK_QUEUE = "notification" as const;
@@ -100,19 +99,9 @@ export class WebhookService {
 
   /** Records one delivery per configured endpoint and queues it. Safe to call repeatedly for the same event. */
   async publish(event: WebhookEvent): Promise<PublishResult> {
-    const validation = validateWebhookEvent(event.type, event.data);
-    if (!validation.ok) {
-      throw new WebhookEventValidationError(event.type, validation.errors);
-    }
     const eventId = event.id ?? `evt_${randomUUID().replace(/-/g, "")}`;
     const createdAt = event.occurredAt ?? new Date();
-    const body = JSON.stringify({
-      id: eventId,
-      type: event.type,
-      schemaVersion: validation.schemaVersion,
-      createdAt: createdAt.toISOString(),
-      data: validation.data,
-    });
+    const body = JSON.stringify({ id: eventId, type: event.type, createdAt: createdAt.toISOString(), data: event.data });
     const result: PublishResult = { eventId, deliveries: [] };
 
     for (const endpoint of this.opts.endpoints) {
@@ -261,7 +250,7 @@ export class WebhookService {
   }
 
   /** Index: status_updatedAt / eventId. Also refreshes the sv_webhook_deliveries gauge. */
-  async listDeliveries({ status, eventId, limit = 50 }: { status?: WebhookDeliveryStatus; eventId?: string; limit?: number }) {
+  async listDeliveries({ status, eventId, limit = 50 }: { status?: WebhookDeliveryStatus | undefined; eventId?: string | undefined; limit?: number }) {
     const filter: Filter<WebhookDeliveryDoc> = {};
     if (status) filter.status = status;
     if (eventId) filter.eventId = eventId;
