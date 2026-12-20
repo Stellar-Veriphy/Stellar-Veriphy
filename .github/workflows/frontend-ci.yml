@@ -5,12 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-ci.yml'
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
   pull_request:
     paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-ci.yml'
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
 
 concurrency:
   group: frontend-ci-${{ github.ref }}
@@ -33,23 +33,23 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build frontend
-        run: pnpm --filter frontend build
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend bundle build" --log "$GITHUB_WORKSPACE/test-reports/bundle-build.log" -- pnpm --filter frontend build
 
       - name: Check bundle budgets
-        run: pnpm --filter frontend bundle:check
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend bundle budgets" --log "$GITHUB_WORKSPACE/test-reports/bundle-budget.log" -- pnpm --filter frontend bundle:check
 
       - name: Upload bundle reports
         if: always()
@@ -59,3 +59,11 @@ jobs:
           path: frontend/.bundle-reports
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: bundle-failure-reports
+          path: |
+            test-reports/

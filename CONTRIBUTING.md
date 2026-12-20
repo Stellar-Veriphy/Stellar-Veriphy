@@ -199,6 +199,7 @@ For detailed conventions, please consult [STYLE-GUIDE.md](./STYLE-GUIDE.md).
   - Explicitly type component props using `interface Props` or `type Props`.
   - Use Tailwind CSS for utility-first styling.
   - Ensure accessibility: use semantic HTML, ARIA attributes, keyboard navigation support, and descriptive alt text.
+- **Package boundaries**: Import other workspaces only through their [public paths](./docs/package-boundaries.md); `pnpm check:boundaries` enforces this.
 - **Imports**: Group imports cleanly:
   1. Framework / Next / React imports
   2. External dependencies (`lucide-react`, `zustand`, etc.)
@@ -362,6 +363,21 @@ Before opening your pull request, verify:
    - Describe what changed and why.
    - Link related issues (e.g., `Closes #364`).
    - Include screenshots or GIFs for UI changes.
+   - If you changed a manifest schema, event payload or shared type that others consume, complete the
+     template's [schema and event contract checklist](#schema-and-event-contract-changes). Otherwise delete that section.
+
+#### Schema and event contract changes
+
+Applies to changes in manifest schemas and validators, event payloads and shared types that others consume. The
+[pull request template](./.github/pull_request_template.md) asks three questions:
+
+- **Consumers:** who reads the changed shape, and does the change break them? See
+  [event compatibility](./docs/contracts/event-compatibility.md) for contract events.
+- **Migration:** how do existing data and consumers move over? See the
+  [manifest schema releases](./docs/manifest-schema/releases.md) notes and the
+  [release data migration checklist](./docs/operations/release-data-migration-checklist.md).
+- **Validation examples:** which valid and invalid examples cover the new shape? Manifest examples live in
+  [`docs/manifest-schema/`](./docs/manifest-schema/).
 
 ### 5. Review & Merging
 

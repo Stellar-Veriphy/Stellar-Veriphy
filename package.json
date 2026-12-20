@@ -8,6 +8,8 @@
     "security:licenses": "node scripts/security/license-inventory.mjs",
     "validate:manifest-examples": "node scripts/validate-manifest-examples.mjs",
     "check:compatibility": "node scripts/check-compatibility.mjs",
+    "check:boundaries": "node scripts/check-package-boundaries.mjs",
+    "test:ci-tools": "node --test scripts/__tests__/run-with-report.test.mjs scripts/__tests__/package-boundaries.test.mjs",
     "check:ci": "pnpm run validate:manifest-examples && pnpm run check:compatibility && pnpm run security:secrets && pnpm run security:licenses",
     "dev:frontend": "pnpm --filter frontend dev",
     "build:frontend": "pnpm --filter frontend build",
