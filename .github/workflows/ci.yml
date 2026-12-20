@@ -53,9 +53,20 @@ jobs:
           restore-keys: |
             nextjs-${{ env.CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
-      - run: pnpm check:frontend
-      - run: pnpm build:frontend
-      - run: pnpm --filter frontend test:coverage
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend lint" --log "$GITHUB_WORKSPACE/test-reports/frontend-lint.log" -- pnpm check:frontend
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend build" --log "$GITHUB_WORKSPACE/test-reports/frontend-build.log" -- pnpm build:frontend
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend unit tests (Jest)" --log "$GITHUB_WORKSPACE/test-reports/frontend-jest.log" -- pnpm --filter frontend test:coverage
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: frontend-failure-reports
+          path: |
+            test-reports/
+            frontend/coverage/
 
   backend:
     name: Backend (build)
@@ -69,7 +80,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build:backend
+      - run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Backend build" --log "$GITHUB_WORKSPACE/test-reports/backend-build.log" -- pnpm build:backend
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: backend-failure-reports
+          path: |
+            test-reports/
 
   contracts:
     name: Contract (${{ matrix.contract }})
@@ -102,19 +121,23 @@ jobs:
 
       - name: Format
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo fmt --check
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} format" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-fmt.log" -- cargo fmt --check
 
       - name: Clippy
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo clippy --target wasm32-unknown-unknown --release -- -D warnings
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} clippy" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-clippy.log" -- cargo clippy --target wasm32-unknown-unknown --release -- -D warnings
 
       - name: Build
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo build --target wasm32-unknown-unknown --release
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} build" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-build.log" -- cargo build --target wasm32-unknown-unknown --release
 
       - name: Test
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo test --lib
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} tests" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-test.log" -- cargo test --lib
 
       # Event payload compatibility: runs the event_compat_tests module in
       # isolation so a breaking event change is surfaced with a clear test
@@ -122,4 +145,13 @@ jobs:
       # first renamed symbol, removed topic, or altered field type.
       - name: Event compatibility
         working-directory: contracts/${{ matrix.contract }}
-        run: cargo test --lib event_compat
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Contract ${{ matrix.contract }} event compatibility" --log "$GITHUB_WORKSPACE/test-reports/${{ matrix.contract }}-event-compat.log" -- cargo test --lib event_compat
+
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: contract-${{ matrix.contract }}-failure-reports
+          path: |
+            test-reports/

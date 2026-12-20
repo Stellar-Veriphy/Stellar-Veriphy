@@ -24,7 +24,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter frontend exec playwright install --with-deps chromium
       - name: Visual snapshots + verification flow
-        run: pnpm --filter frontend exec playwright test e2e/visual-regression.spec.ts e2e/record-verification.spec.ts --project=chromium ${{ inputs.update && '--update-snapshots' || '' }}
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Visual regression (Playwright)" --log "$GITHUB_WORKSPACE/test-reports/visual-regression.log" -- pnpm --filter frontend exec playwright test e2e/visual-regression.spec.ts e2e/record-verification.spec.ts --project=chromium ${{ inputs.update && '--update-snapshots' || '' }}
         env:
           CI: true
       - if: always()
@@ -34,4 +35,5 @@ jobs:
           path: |
             frontend/playwright-report
             frontend/test-results
+            test-reports
           retention-days: 7
