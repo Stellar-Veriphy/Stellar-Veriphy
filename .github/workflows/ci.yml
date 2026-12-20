@@ -21,6 +21,18 @@ env:
   CACHE_VERSION: v1
 
 jobs:
+  # Dependency-free consistency checks; no install step needed.
+  repository:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node --test scripts/__tests__/check-changelog.test.mjs
+      - run: node scripts/check-changelog.mjs
+
   frontend:
     name: Frontend (lint, build, test)
     runs-on: ubuntu-latest
