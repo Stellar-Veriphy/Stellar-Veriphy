@@ -56,7 +56,6 @@ export function serializeCanonicalManifest(manifest: ContentManifest): string {
   }
   return JSON.stringify(ordered);
 }
-=======
 
 export interface ManifestValidationOptions {
   now?: Date;
