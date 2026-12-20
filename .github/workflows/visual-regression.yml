@@ -21,6 +21,13 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            package.json
+            frontend/package.json
+            backend/package.json
+            packages/*/package.json
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter frontend exec playwright install --with-deps chromium
       - name: Visual snapshots + verification flow

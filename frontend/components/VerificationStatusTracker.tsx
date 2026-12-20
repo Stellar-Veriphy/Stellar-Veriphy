@@ -36,12 +36,20 @@ import {
   useState,
 } from "react";
 
-import type { VerificationPhase,VerificationStatus } from "@/services/verificationStatusService";
-import { PHASE_LABEL } from "@/services/verificationStatusService";
+import type {
+  CancellationRequest,
+  VerificationPhase,
+  VerificationStatus,
+} from "@/services/verificationStatusService";
+import {
+  isProviderTimeout,
+  PHASE_LABEL,
+  VerificationStatusApiError,
+  VerificationTimeoutError,
+} from "@/services/verificationStatusService";
 import { useVerificationStatus } from "@/src/hooks/useVerificationStatus";
+import { useAnnouncer } from "@/utils/accessibility";
 import { formatDateTime } from "@/utils/formatDateTime";
-import { VerificationStatusApiError } from "@/services/verificationStatusService";
-import { useAnnouncer } from "@/src/hooks/useAnnouncer";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -83,6 +91,13 @@ const PHASE_ICON: Record<VerificationPhase, string> = {
 };
 
 type PhaseVariant = "success" | "error" | "warning" | "info";
+
+// A timeout is the absence of a result, so it never borrows the wording or
+// styling of a failed or rejected verification.
+const TIMEOUT_LABEL = "Timed out: no result";
+const TIMEOUT_ICON = "⌛";
+const TIMEOUT_EXPLANATION =
+  "This is not a failed authenticity check. No decision was made about your content.";
 
 const PHASE_VARIANT: Record<VerificationPhase, PhaseVariant> = {
   submitted: "info",
@@ -213,8 +228,15 @@ function StepIndicator({ state, icon }: { state: StepState; icon: string }) {
   );
 }
 
-function PipelineTimeline({ currentPhase }: { currentPhase: VerificationPhase }) {
-  const isTerminalOff = ["rejected", "cancelled", "failed", "expired"].includes(currentPhase);
+function PipelineTimeline({
+  currentPhase,
+  timedOut,
+}: {
+  currentPhase: VerificationPhase;
+  timedOut: boolean;
+}) {
+  const isTerminalOff =
+    timedOut || ["rejected", "cancelled", "failed", "expired"].includes(currentPhase);
   const activeIdx = PIPELINE.indexOf(currentPhase as VerificationPhase);
 
   return (
@@ -250,17 +272,22 @@ function PipelineTimeline({ currentPhase }: { currentPhase: VerificationPhase })
       {/* Off-pipeline terminal states get an extra row */}
       {isTerminalOff && (
         <li className="flex items-center gap-3">
-          <StepIndicator state="active" icon={PHASE_ICON[currentPhase]} />
+          <StepIndicator
+            state="active"
+            icon={timedOut ? TIMEOUT_ICON : PHASE_ICON[currentPhase]}
+          />
           <span
             className={`text-sm font-medium ${
-              PHASE_VARIANT[currentPhase] === "error"
-                ? "text-red-300"
-                : PHASE_VARIANT[currentPhase] === "warning"
+              timedOut
+                ? "text-amber-300"
+                : PHASE_VARIANT[currentPhase] === "error"
+                  ? "text-red-300"
+                  : PHASE_VARIANT[currentPhase] === "warning"
                   ? "text-amber-300"
                   : "text-slate-300"
             }`}
           >
-            {PHASE_LABEL[currentPhase]}
+            {timedOut ? TIMEOUT_LABEL : PHASE_LABEL[currentPhase]}
           </span>
         </li>
       )}
@@ -286,6 +313,7 @@ export const VerificationStatusTracker = forwardRef<
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [serviceError, setServiceError] = useState<string | null>(null);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
 
   const pushToast = useCallback((message: string, variant: PhaseVariant) => {
     dispatchToast({ type: "push", payload: { message, variant } });
@@ -320,9 +348,14 @@ export const VerificationStatusTracker = forwardRef<
     horizonUrl,
     onStatusChange(s) {
       setServiceError(null);
-      pushToast(s.message, PHASE_VARIANT[s.phase]);
+      setPollTimedOut(false);
+      const providerTimeout = isProviderTimeout(s);
+      pushToast(
+        providerTimeout ? `${TIMEOUT_LABEL}. ${s.message}` : s.message,
+        providerTimeout ? "warning" : PHASE_VARIANT[s.phase]
+      );
       // Announce meaningful phase changes once; skip repeated identical messages.
-      const announcement = `${PHASE_LABEL[s.phase]}: ${s.message}`;
+      const announcement = `${providerTimeout ? TIMEOUT_LABEL : PHASE_LABEL[s.phase]}: ${s.message}`;
       if (lastAnnouncedRef.current !== announcement) {
         lastAnnouncedRef.current = announcement;
         announce(announcement);
@@ -332,6 +365,12 @@ export const VerificationStatusTracker = forwardRef<
       onComplete?.(s);
     },
     onError(err) {
+      if (err instanceof VerificationTimeoutError) {
+        setPollTimedOut(true);
+        pushToast(`${TIMEOUT_LABEL}. ${err.message}`, "warning");
+        announce(`${TIMEOUT_LABEL}. ${TIMEOUT_EXPLANATION}`);
+        return;
+      }
       // When the verification service is unreachable (network failure or 5xx),
       // stop polling and surface a recoverable fallback instead of spinning.
       if (err instanceof VerificationStatusApiError && err.status >= 500) {
@@ -346,31 +385,28 @@ export const VerificationStatusTracker = forwardRef<
     },
   });
 
-  const retry = useCallback(() => {
+  const begin = useCallback(() => {
     setServiceError(null);
+    setPollTimedOut(false);
     start(jobId, { txHash, requestId, horizonUrl });
   }, [start, jobId, txHash, requestId, horizonUrl]);
 
   // Expose start/stop via ref
-  useImperativeHandle(
-    ref,
-    () => ({
-      start: () => start(jobId, { txHash, requestId, horizonUrl }),
-      stop,
-    }),
-    [start, stop, jobId, txHash, requestId, horizonUrl]
-  );
+  useImperativeHandle(ref, () => ({ start: begin, stop }), [begin, stop]);
 
   // Auto-start on mount
   useEffect(() => {
     if (autoStart) {
-      start(jobId, { txHash, requestId, horizonUrl });
+      begin();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const currentPhase = status?.phase ?? "submitted";
-  const variant = PHASE_VARIANT[currentPhase];
+  const providerTimedOut = isProviderTimeout(status);
+  const timedOut = pollTimedOut || providerTimedOut;
+  const variant = timedOut ? "warning" : PHASE_VARIANT[currentPhase];
+  const phaseLabel = timedOut ? TIMEOUT_LABEL : PHASE_LABEL[currentPhase];
   const progress = status?.progress ?? 0;
   const lastUpdated = status?.updatedAt ? formatDateTime(status.updatedAt) : null;
   const explorerUrl = txHash ? `https://stellar.expert/explorer/testnet/tx/${txHash}` : null;
@@ -393,14 +429,14 @@ export const VerificationStatusTracker = forwardRef<
         {/* Progress bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs text-slate-400">
-            <span>{PHASE_LABEL[currentPhase]}</span>
+            <span>{phaseLabel}</span>
             <span>{progress}%</span>
           </div>
           <ProgressBar progress={progress} variant={variant} />
         </div>
 
         {/* Step timeline */}
-        <PipelineTimeline currentPhase={currentPhase} />
+        <PipelineTimeline currentPhase={currentPhase} timedOut={timedOut} />
 
         {/* Detail rows */}
         {(txHash || requestId || status?.updatedAt) && (
@@ -442,9 +478,9 @@ export const VerificationStatusTracker = forwardRef<
               View on Explorer ↗
             </a>
           )}
-          {!isPolling && !status?.terminal && !serviceError && (
+          {!isPolling && !status?.terminal && !serviceError && !timedOut && (
             <button
-              onClick={retry}
+              onClick={begin}
               className="text-xs px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 text-white transition-colors"
             >
               Retry
@@ -482,7 +518,7 @@ export const VerificationStatusTracker = forwardRef<
               being processed — you can retry now or check back shortly.
             </p>
             <button
-              onClick={retry}
+              onClick={begin}
               className="text-xs px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-white transition-colors"
             >
               Retry
@@ -490,8 +526,36 @@ export const VerificationStatusTracker = forwardRef<
           </div>
         )}
 
+        {/* Timeout: no verdict was reached, so offer a next step instead of a failure */}
+        {!serviceError && timedOut && (
+          <div
+            data-testid="verification-timeout"
+            className="text-xs text-amber-300 bg-amber-900/20 border border-amber-800 rounded-lg px-3 py-2 space-y-2"
+          >
+            <p className="font-medium">
+              {providerTimedOut
+                ? "The verification provider did not respond in time."
+                : "Verification is taking longer than expected."}
+            </p>
+            <p>{TIMEOUT_EXPLANATION}</p>
+            <p>
+              {providerTimedOut
+                ? "Next step: submit the verification again in a few minutes."
+                : "Next step: check the status again. You do not need to resubmit."}
+            </p>
+            {!providerTimedOut && (
+              <button
+                onClick={begin}
+                className="text-xs px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-white transition-colors"
+              >
+                Check status again
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Connection failure fallback message */}
-        {!serviceError && currentPhase === "failed" && (
+        {!serviceError && !timedOut && currentPhase === "failed" && (
           <p className="text-xs text-red-400 bg-red-900/20 border border-red-800 rounded-lg px-3 py-2">
             {status?.message ?? "Contact support with the verification ID."}
           </p>

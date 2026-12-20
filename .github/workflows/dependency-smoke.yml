@@ -1,0 +1,49 @@
+name: Dependency update smoke
+
+# Focused validation for dependency updates: build and critical tests per package.
+on:
+  pull_request:
+    paths:
+      - "**/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "scripts/dependency-smoke.mjs"
+      - ".github/workflows/dependency-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [shared, backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            package.json
+            frontend/package.json
+            backend/package.json
+            packages/*/package.json
+      - name: Install (clean, frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Test the smoke runner
+        run: pnpm test:ci-tools
+      - name: Build and critical tests
+        run: node scripts/dependency-smoke.mjs --package ${{ matrix.package }}
