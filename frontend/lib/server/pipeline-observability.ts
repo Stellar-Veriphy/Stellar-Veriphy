@@ -30,6 +30,7 @@
  */
 
 import { logOperationalEvent, requestIdFrom } from "./observability";
+import { verificationResultMetrics } from "./verification-metrics";
 import {
   createTrace,
   finishSpan,
@@ -140,6 +141,7 @@ export function pipelineMetrics(): string {
     const [source, target] = key.split("\u0000");
     lines.push(`sv_pipeline_service_dependencies_total{source="${source}",target="${target}"} ${count}`);
   }
+  lines.push(...verificationResultMetrics());
   return `${lines.join("\n")}\n`;
 }
 

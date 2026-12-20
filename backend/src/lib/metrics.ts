@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { VERIFICATION_RESULT_CLASSES } from "../verification-errors.js";
 import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from "prom-client";
 
 /**
@@ -234,6 +235,22 @@ export const jobsHeartbeatOverdue = new Gauge({
   labelNames: ["queue"] as const,
   registers,
 });
+
+// --- Verification results (#1124) --------------------------------------------
+// Both labels come from fixed lists: never add IDs, hashes, creators or file metadata.
+
+export const verificationResults = new Counter({
+  name: "sv_verification_results_total",
+  help: "Finished verifications by result (succeeded, service_fault, verification_outcome) and category",
+  labelNames: ["result", "category"] as const,
+  registers,
+});
+
+// Start every series at zero so the first failure of a kind is visible to increase().
+verificationResults.inc({ result: "succeeded", category: "none" }, 0);
+for (const [code, result] of Object.entries(VERIFICATION_RESULT_CLASSES)) {
+  if (result) verificationResults.inc({ result, category: code.toLowerCase() }, 0);
+}
 
 // --- Retention cleanup (#772) ------------------------------------------------
 

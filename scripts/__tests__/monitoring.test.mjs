@@ -9,6 +9,7 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "
 const METRIC_SOURCES = [
   "backend/src/lib/metrics.ts",
   "frontend/lib/server/pipeline-observability.ts",
+  "frontend/lib/server/verification-metrics.ts",
 ];
 
 const exported = new Set(
@@ -101,5 +102,29 @@ test("every alert has an owner role and a documented initial action", () => {
     const [, , role, action] = row.split("|").map((cell) => cell.trim());
     assert.equal(role.toLowerCase().replaceAll(" ", "-"), owner, `${name}: owner mismatch`);
     assert.ok(action, `${name} has no initial action`);
+  }
+});
+
+test("the failure dashboard separates faults from outcomes using bounded labels only", () => {
+  const raw = read("monitoring/grafana/dashboards/verification-failures.json");
+  const dashboard = JSON.parse(raw);
+  const queries = dashboard.panels.flatMap((panel) => panel.targets.map((t) => t.expr));
+
+  assert.deepEqual(unknownMetrics(queries.join("\n")), []);
+  assert.ok(queries.some((q) => q.includes('result="service_fault"')));
+  assert.ok(queries.some((q) => q.includes('result="verification_outcome"')));
+
+  // Grouping or legends on anything else could surface record or personal data.
+  const allowed = new Set(["result", "category"]);
+  for (const query of queries) {
+    for (const [, labels] of query.matchAll(/by \(([^)]*)\)/g)) {
+      for (const label of labels.split(",")) assert.ok(allowed.has(label.trim()), query);
+    }
+  }
+  for (const panel of dashboard.panels) {
+    for (const { legendFormat } of panel.targets) {
+      for (const [, label] of legendFormat.matchAll(/\{\{(\w+)\}\}/g))
+        assert.ok(allowed.has(label));
+    }
   }
 });

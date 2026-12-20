@@ -56,19 +56,19 @@ sum(increase(sv_pipeline_stage_duration_seconds_count{stage="verification.job_en
 
 ### SLI-3: Verification completion
 
-- **Numerator:** verification runs that finished without an error.
-- **Denominator:** all verification runs.
+- **Numerator:** finished verifications that reached a verdict: success or a legitimate negative result.
+- **Denominator:** all finished verifications.
 - **Window:** 28 days.
-- **Data source:** frontend `/metrics`, stage `verification.process`.
-- **Exclusions:** none yet. See the limitation below.
+- **Data source:** frontend and backend `/metrics`, `sv_verification_results_total`.
+- **Exclusions:** cancelled verifications, which are never counted. A negative result such as a manifest mismatch counts as good, because the service did its job.
 
 ```promql
-sum(increase(sv_pipeline_stage_duration_seconds_count{stage="verification.process",outcome="ok"}[28d]))
+sum(increase(sv_verification_results_total{result!="service_fault"}[28d]))
 /
-sum(increase(sv_pipeline_stage_duration_seconds_count{stage="verification.process"}[28d]))
+sum(increase(sv_verification_results_total[28d]))
 ```
 
-**Limitation:** this stage metric cannot tell a service fault from a legitimate negative result, such as a manifest mismatch, or from a user cancelling. All three count against the ratio, so it reads lower than real availability.
+Break a drop down by category on the [verification failures dashboard](verification-failures-dashboard.md).
 
 ### SLI-4: Public lookup availability
 
