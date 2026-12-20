@@ -62,7 +62,7 @@ async function main(): Promise<void> {
     );
   workers.forEach((w) => w.start());
 
-  const queueMonitor = new QueueMonitor(queue, config.jobs, log.child({ component: "queue-monitor" }));
+  const queueMonitor = new QueueMonitor(queue, config.jobs, log.child({ component: "queue-monitor" }), webhooks);
   queueMonitor.start();
 
   const orphans = createOrphanMediaCleaner(db, log.child({ component: "orphan-media" }));

@@ -213,6 +213,8 @@ export interface JobDoc<P = unknown> {
   errorHistory: JobErrorEntry[];
   stalledCount: number;
   manualRetries?: number;
+  /** Set when an operator requeues a dead job; restarts its pending age. */
+  requeuedAt?: Date;
   /** Per-job attempt timeout; overrides JOB_TIMEOUT_MS. */
   timeoutMs?: number;
   progress?: JobProgress;
@@ -290,6 +292,8 @@ export interface WebhookDeliveryDoc {
   lastError?: { code: string; message: string; httpStatus?: number | undefined; at: Date };
   jobId?: ObjectId;
   manualRedeliveries?: number;
+  /** Set when an operator redelivers a failed event; restarts its pending age. */
+  requeuedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
   deliveredAt?: Date;

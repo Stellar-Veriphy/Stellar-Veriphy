@@ -86,24 +86,25 @@ Endpoint URLs are returned without credentials or query strings.
 
 ### Metrics
 
-| Metric                                 | Labels                                                            |
-| -------------------------------------- | ----------------------------------------------------------------- |
-| `sv_webhook_deliveries_total`          | `outcome`: `delivered`, `retry`, `failed`, `duplicate`, `skipped` |
-| `sv_webhook_delivery_duration_seconds` | `outcome`                                                         |
-| `sv_webhook_deliveries`                | `status`. Sampled when deliveries are listed.                     |
-| `sv_jobs{queue="notification"}`        | Backlog of pending delivery jobs                                  |
+| Metric                                  | Labels                                                            |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| `sv_webhook_deliveries_total`           | `outcome`: `delivered`, `retry`, `failed`, `duplicate`, `skipped` |
+| `sv_webhook_delivery_duration_seconds`  | `outcome`                                                         |
+| `sv_webhook_deliveries`                 | `status`. `pending` and `failed` sampled by the queue monitor.    |
+| `sv_webhook_oldest_pending_age_seconds` | none. Age of the oldest pending delivery.                         |
+| `sv_jobs{queue="notification"}`         | Backlog of pending delivery jobs                                  |
 
 Suggested alert: `increase(sv_webhook_deliveries_total{outcome="failed"}[15m]) > 0`.
 
 ## Configuration
 
-| Variable                          | Default                   | Purpose                                       |
-| --------------------------------- | ------------------------- | --------------------------------------------- |
-| `WEBHOOK_ENDPOINTS`               | empty (disabled)          | Comma-separated receiver URLs                 |
-| `WEBHOOK_SIGNING_SECRET`          | required when enabled     | Active HMAC key for `X-Veriphy-Signature`     |
-| `WEBHOOK_SIGNING_SECRET_PREVIOUS` | unset                     | Previous HMAC key, included during rotation   |
-| `WEBHOOK_MAX_ATTEMPTS`            | `8`                       | Automatic attempts before failure (1–20)      |
-| `EXTERNAL_API_WEBHOOK_TIMEOUT_MS` | `EXTERNAL_API_TIMEOUT_MS` | Per-attempt timeout                           |
+| Variable                          | Default                   | Purpose                                     |
+| --------------------------------- | ------------------------- | ------------------------------------------- |
+| `WEBHOOK_ENDPOINTS`               | empty (disabled)          | Comma-separated receiver URLs               |
+| `WEBHOOK_SIGNING_SECRET`          | required when enabled     | Active HMAC key for `X-Veriphy-Signature`   |
+| `WEBHOOK_SIGNING_SECRET_PREVIOUS` | unset                     | Previous HMAC key, included during rotation |
+| `WEBHOOK_MAX_ATTEMPTS`            | `8`                       | Automatic attempts before failure (1–20)    |
+| `EXTERNAL_API_WEBHOOK_TIMEOUT_MS` | `EXTERNAL_API_TIMEOUT_MS` | Per-attempt timeout                         |
 
 Indexes on `webhook_deliveries`: `idempotencyKey_unique`, `status_updatedAt`, `eventId`. See [database-indexes.md](./database-indexes.md).
 

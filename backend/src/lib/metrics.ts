@@ -221,6 +221,27 @@ export const jobOldestReadyAge = new Gauge({
   registers,
 });
 
+export const jobOldestPendingAge = new Gauge({
+  name: "sv_job_oldest_pending_age_seconds",
+  help: "Age of the oldest job still waiting to finish its turn, including retry backoff (0 when none are queued)",
+  labelNames: ["queue"] as const,
+  registers,
+});
+
+export const jobOldestRunningAge = new Gauge({
+  name: "sv_job_oldest_running_age_seconds",
+  help: "Time since the longest-running job attempt started (0 when nothing is running)",
+  labelNames: ["queue"] as const,
+  registers,
+});
+
+export const backlogLastSample = new Gauge({
+  name: "sv_backlog_last_sample_timestamp_seconds",
+  help: "Unix time backlog gauges were last sampled successfully, by source: jobs or webhooks",
+  labelNames: ["source"] as const,
+  registers,
+});
+
 export const jobsRetryLoopSuspects = new Gauge({
   name: "sv_jobs_retry_loop_suspects",
   help: "Active jobs at or above JOB_RETRY_LOOP_THRESHOLD attempts, or stalled more than once",
@@ -409,8 +430,14 @@ export const webhookDeliveryDuration = new Histogram({
 
 export const webhookDeliveriesInState = new Gauge({
   name: "sv_webhook_deliveries",
-  help: "Webhook deliveries currently in each state (sampled when operators list deliveries)",
+  help: "Webhook deliveries currently in each state (pending and failed are sampled periodically; delivered when operators list)",
   labelNames: ["status"] as const,
+  registers,
+});
+
+export const webhookOldestPendingAge = new Gauge({
+  name: "sv_webhook_oldest_pending_age_seconds",
+  help: "Age of the oldest webhook delivery still pending (0 when none are pending)",
   registers,
 });
 

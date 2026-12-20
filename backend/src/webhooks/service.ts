@@ -228,7 +228,7 @@ export class WebhookService {
     const now = new Date();
     const delivery = await this.col.findOneAndUpdate(
       { _id: id, status: "failed" },
-      { $set: { status: "pending", attempts: 0, updatedAt: now }, $unset: { failedAt: "" }, $inc: { manualRedeliveries: 1 } },
+      { $set: { status: "pending", attempts: 0, requeuedAt: now, updatedAt: now }, $unset: { failedAt: "" }, $inc: { manualRedeliveries: 1 } },
       { returnDocument: "after" },
     );
     if (!delivery) return false;
@@ -267,6 +267,25 @@ export class WebhookService {
     const counts = { pending, delivered, failed };
     for (const [state, n] of Object.entries(counts)) webhookDeliveriesInState.set({ status: state }, n);
     return { counts, items: items.map((d) => ({ ...d, endpoint: safeUrl(d.endpoint) })) };
+  }
+
+  /** Index: status_updatedAt. Backlog snapshot for the periodic queue monitor. */
+  async backlog(): Promise<{ pending: number; failed: number; oldestPendingAgeSeconds: number }> {
+    const [pending, failed] = await Promise.all([
+      this.col
+        .aggregate<{ count: number; since: Date }>([
+          { $match: { status: "pending" } },
+          { $group: { _id: null, count: { $sum: 1 }, since: { $min: { $ifNull: ["$requeuedAt", "$createdAt"] } } } },
+        ])
+        .toArray(),
+      this.col.countDocuments({ status: "failed" }),
+    ]);
+    const since = pending[0]?.since;
+    return {
+      pending: pending[0]?.count ?? 0,
+      failed,
+      oldestPendingAgeSeconds: since ? Math.max(0, Math.round((Date.now() - since.getTime()) / 1000)) : 0,
+    };
   }
 
   private async schedule(deliveryId: ObjectId, delivery: WebhookDeliveryDoc): Promise<void> {
