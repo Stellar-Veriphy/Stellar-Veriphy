@@ -199,6 +199,7 @@ For detailed conventions, please consult [STYLE-GUIDE.md](./STYLE-GUIDE.md).
   - Explicitly type component props using `interface Props` or `type Props`.
   - Use Tailwind CSS for utility-first styling.
   - Ensure accessibility: use semantic HTML, ARIA attributes, keyboard navigation support, and descriptive alt text.
+- **Package boundaries**: Import other workspaces only through their [public paths](./docs/package-boundaries.md); `pnpm check:boundaries` enforces this.
 - **Imports**: Group imports cleanly:
   1. Framework / Next / React imports
   2. External dependencies (`lucide-react`, `zustand`, etc.)

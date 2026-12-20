@@ -21,6 +21,26 @@ env:
   CACHE_VERSION: v1
 
 jobs:
+  # Needs no dependency install, so it reports even when the lockfile is stale.
+  repo-checks:
+    name: Repository checks (package boundaries, CI tooling)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "Package boundaries" --log test-reports/boundaries.log -- node scripts/check-package-boundaries.mjs
+      - run: >-
+          node scripts/ci/run-with-report.mjs --suite "CI tooling tests" --log test-reports/ci-tools.log -- node --test scripts/__tests__/run-with-report.test.mjs scripts/__tests__/package-boundaries.test.mjs
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: repo-check-failure-reports
+          path: test-reports/
+
   frontend:
     name: Frontend (lint, build, test)
     runs-on: ubuntu-latest
