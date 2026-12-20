@@ -362,6 +362,21 @@ Before opening your pull request, verify:
    - Describe what changed and why.
    - Link related issues (e.g., `Closes #364`).
    - Include screenshots or GIFs for UI changes.
+   - If you changed a manifest schema, event payload or shared type that others consume, complete the
+     template's [schema and event contract checklist](#schema-and-event-contract-changes). Otherwise delete that section.
+
+#### Schema and event contract changes
+
+Applies to changes in manifest schemas and validators, event payloads and shared types that others consume. The
+[pull request template](./.github/pull_request_template.md) asks three questions:
+
+- **Consumers:** who reads the changed shape, and does the change break them? See
+  [event compatibility](./docs/contracts/event-compatibility.md) for contract events.
+- **Migration:** how do existing data and consumers move over? See the
+  [manifest schema releases](./docs/manifest-schema/releases.md) notes and the
+  [release data migration checklist](./docs/operations/release-data-migration-checklist.md).
+- **Validation examples:** which valid and invalid examples cover the new shape? Manifest examples live in
+  [`docs/manifest-schema/`](./docs/manifest-schema/).
 
 ### 5. Review & Merging
 
