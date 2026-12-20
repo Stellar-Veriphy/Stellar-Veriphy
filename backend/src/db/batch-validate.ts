@@ -30,9 +30,9 @@ export interface BatchValidateInput {
    * Specific job IDs to validate.  When provided, `cursor` and `limit` apply
    * to this list; when omitted, the full `certified` collection is paginated.
    */
-  jobIds?: string[];
+  jobIds?: string[] | undefined;
   /** Keyset cursor — `createdAt` ISO-8601 of the last item from the previous page. */
-  cursor?: string;
+  cursor?: string | undefined;
   /** Max records to validate per request (1–MAX_BATCH_SIZE, default: 20). */
   limit?: number;
 }

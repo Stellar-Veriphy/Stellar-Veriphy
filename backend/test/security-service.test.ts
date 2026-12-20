@@ -4,8 +4,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Db } from "mongodb";
-import { SecurityService } from "../src/security/service.js";
-import { config } from "../src/config.js";
 import { digest } from "../src/security/policy.js";
 
 test("grants persist, can be reused, and revocation is idempotent", async () => {
@@ -19,10 +17,11 @@ test("grants persist, can be reused, and revocation is idempotent", async () => 
       updateOne: async (q: any) => { for (const g of grants) if (g.tokenHash === q.tokenHash) g.revoked = true; },
       findOne: async (q: any) => grants.find(g => g.tokenHash === q.tokenHash && !g.revoked && g.expiresAt > q.expiresAt.$gt) ?? null };
   } } as unknown as Db;
-  const original = config.orphanMedia.storageDir;
   const directory = await mkdtemp(join(tmpdir(), "veriphy-download-"));
   await writeFile(join(directory, "evidence"), "evidence bytes");
-  config.orphanMedia.storageDir = directory;
+  // config is frozen at load time, so set the environment before importing it.
+  process.env.MEDIA_STORAGE_DIR = directory;
+  const { SecurityService } = await import("../src/security/service.js");
   try {
     const service = new SecurityService(db);
     const link = await service.issue("j", "admin-token");
@@ -47,5 +46,5 @@ test("grants persist, can be reused, and revocation is idempotent", async () => 
     await service.revoke(token, "admin-token");
     assert.equal(await service.download(token, "admin-token"), null);
     assert.equal(events.filter(e => e.action === "evidence.link.revoked").length, 2);
-  } finally { config.orphanMedia.storageDir = original; await rm(directory, { recursive: true, force: true }); }
+  } finally { delete process.env.MEDIA_STORAGE_DIR; await rm(directory, { recursive: true, force: true }); }
 });

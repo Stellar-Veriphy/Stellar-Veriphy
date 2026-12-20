@@ -36,10 +36,10 @@ export interface QueueOptions {
 
 export interface EnqueueOptions {
   runAt?: Date;
-  maxAttempts?: number;
+  maxAttempts?: number | undefined;
   correlationId?: string;
   /** Per-attempt timeout for this job; defaults to JOB_TIMEOUT_MS. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 }
 
 /** Selective reindex request (#854): refresh verification/provenance data for specific records. */
@@ -130,6 +130,9 @@ export interface QueueStats {
     running: number;
     dead: number;
     oldestReadyAgeSeconds: number;
+    /** Ready or delayed: how long the oldest unfinished job has been waiting since it was (re)queued. */
+    oldestPendingAgeSeconds: number;
+    oldestRunningAgeSeconds: number;
   }>;
   heartbeatOverdue: WithId<JobDoc>[];
   retryLoops: WithId<JobDoc>[];
@@ -443,7 +446,7 @@ export class JobQueue {
       update.$inc = { stalledCount: 1 };
 
       // Guard on heartbeatAt so a worker that just heartbeated (or another recoverer) wins the race.
-      const res = await this.col.updateOne({ _id: job._id, status: "running", heartbeatAt: job.heartbeatAt }, update);
+      const res = await this.col.updateOne({ _id: job._id, status: "running", heartbeatAt: job.heartbeatAt! }, update);
       if (res.modifiedCount === 0) continue;
 
       recovered++;
@@ -475,7 +478,7 @@ export class JobQueue {
     if (fresh) Object.assign(unset, { checkpoint: "", checkpointAt: "", progress: "" });
     const job = await this.col.findOneAndUpdate(
       { _id: id, status: "dead" },
-      { $set: { status: "queued", runAt: now, updatedAt: now, attempts: 0 }, $unset: unset, $inc: { manualRetries: 1 } },
+      { $set: { status: "queued", runAt: now, requeuedAt: now, updatedAt: now, attempts: 0 }, $unset: unset, $inc: { manualRetries: 1 } },
       { projection: { payload: 0, errorHistory: 0, checkpoint: 0 }, returnDocument: "after" },
     );
     if (!job) return false;
@@ -530,12 +533,19 @@ export class JobQueue {
 
     const queues = await Promise.all(
       QUEUE_NAMES.map(async (queue) => {
-        const [queued, ready, running, dead, oldest] = await Promise.all([
+        const [queued, ready, running, dead, oldest, oldestPending, oldestRunning] = await Promise.all([
           this.col.countDocuments({ queue, status: "queued" }),
           this.col.countDocuments({ queue, status: "queued", runAt: { $lte: now } }),
           this.col.countDocuments({ queue, status: "running" }),
           this.col.countDocuments({ queue, status: "dead" }),
           this.col.findOne({ queue, status: "queued", runAt: { $lte: now } }, { sort: { runAt: 1 }, projection: { runAt: 1 } }),
+          this.col
+            .aggregate<{ since: Date }>([
+              { $match: { queue, status: "queued" } },
+              { $group: { _id: null, since: { $min: { $ifNull: ["$requeuedAt", "$createdAt"] } } } },
+            ])
+            .toArray(),
+          this.col.findOne({ queue, status: "running" }, { sort: { startedAt: 1 }, projection: { startedAt: 1 } }),
         ]);
         return {
           queue,
@@ -543,7 +553,9 @@ export class JobQueue {
           delayed: queued - ready,
           running,
           dead,
-          oldestReadyAgeSeconds: oldest ? Math.round((now.getTime() - oldest.runAt.getTime()) / 1000) : 0,
+          oldestReadyAgeSeconds: ageSeconds(now, oldest?.runAt),
+          oldestPendingAgeSeconds: ageSeconds(now, oldestPending[0]?.since),
+          oldestRunningAgeSeconds: ageSeconds(now, oldestRunning?.startedAt),
         };
       }),
     );
@@ -609,6 +621,11 @@ export class JobQueue {
       ...extra,
     };
   }
+}
+
+/** Whole seconds since `since`, never negative (clocks differ between instances); 0 when unset. */
+function ageSeconds(now: Date, since: Date | undefined): number {
+  return since ? Math.max(0, Math.round((now.getTime() - since.getTime()) / 1000)) : 0;
 }
 
 function dedupe(values: string[]): string[] {

@@ -40,7 +40,7 @@ export interface ProviderAvailability {
    * provider as complete — it has not run.
    */
   attestationAllowed: boolean;
-  message?: string;
+  message?: string | undefined;
 }
 
 export interface DegradedModeState {

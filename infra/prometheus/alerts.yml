@@ -78,6 +78,33 @@ groups:
           description: "Workers are down, saturated, or the queue has no handlers."
           runbook: docs/operations/job-queue.md#identifying-retry-loops-and-stalled-jobs
 
+      - alert: JobPendingTooLong
+        expr: max by (queue) (sv_job_oldest_pending_age_seconds) > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "A {{ $labels.queue }} job has been pending for over an hour"
+          description: "Includes retry backoff, so this catches work that keeps failing without becoming a ready backlog."
+          runbook: docs/operations/job-queue.md#backlog-and-delayed-work
+
+      - alert: WebhookBacklogAging
+        expr: max(sv_webhook_oldest_pending_age_seconds) > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "A webhook delivery has been pending for over an hour"
+          description: "A receiver is failing or the notification queue is not being worked."
+          runbook: docs/operations/webhooks.md#metrics
+
+      - alert: BacklogMetricsStale
+        expr: time() - max by (source) (sv_backlog_last_sample_timestamp_seconds) > 300
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.source }} backlog metrics have not updated in 5 minutes"
+          description: "Backlog gauges are frozen at their last values, so other queue alerts cannot be trusted."
+          runbook: docs/operations/job-queue.md#backlog-and-delayed-work
+
       - alert: JobDeadLetterRate
         expr: sum by (queue, type) (increase(sv_jobs_finished_total{outcome="dead"}[15m])) > 5
         labels: { severity: warning, owner: backend-maintainer }

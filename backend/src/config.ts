@@ -1,10 +1,16 @@
-import { assertProviderConfiguration, validateProviderConfiguration } from "./provider-config.js";
+import { validateProviderConfiguration, type ProviderConfiguration } from "./provider-config.js";
 import { hostname } from "node:os";
 
 function env(name: string): string | undefined {
   const value = process.env[name];
   return value === undefined || value.trim() === "" ? undefined : value.trim();
 }
+
+/**
+ * Every configuration problem found at startup, so an operator can fix them all in one pass.
+ * Entries name the setting and the rule only; values are never included, as they may be secrets.
+ */
+const problems = new Set<string>();
 
 function str(name: string, fallback: string): string {
   return env(name) ?? fallback;
@@ -15,7 +21,8 @@ function int(name: string, fallback: number): number {
   if (raw === undefined) return fallback;
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`Invalid ${name}: expected a non-negative integer`);
+    problems.add(`Invalid ${name}: expected a non-negative integer`);
+    return fallback;
   }
   return value;
 }
@@ -23,7 +30,10 @@ function int(name: string, fallback: number): number {
 function bool(name: string, fallback: boolean): boolean {
   const raw = env(name);
   if (raw === undefined) return fallback;
-  if (!["1", "true", "yes", "on", "0", "false", "no", "off"].includes(raw.toLowerCase())) throw new Error(`Invalid ${name}: expected a boolean`);
+  if (!["1", "true", "yes", "on", "0", "false", "no", "off"].includes(raw.toLowerCase())) {
+    problems.add(`Invalid ${name}: expected a boolean`);
+    return fallback;
+  }
   return ["1", "true", "yes", "on"].includes(raw.toLowerCase());
 }
 
@@ -255,27 +265,27 @@ export const config = {
 };
 
 if (config.mongo.maxPoolSize < 1) {
-  throw new Error("Invalid MONGODB_MAX_POOL_SIZE: expected a positive integer");
+  problems.add("Invalid MONGODB_MAX_POOL_SIZE: expected a positive integer");
 }
 if (config.webhooks.endpoints.length > 0 && config.webhooks.signingSecrets.length === 0) {
-  throw new Error("WEBHOOK_SIGNING_SECRET is required when WEBHOOK_ENDPOINTS is configured");
+  problems.add("WEBHOOK_SIGNING_SECRET is required when WEBHOOK_ENDPOINTS is configured");
 }
 if (config.webhooks.maxAttempts < 1 || config.webhooks.maxAttempts > 20) {
-  throw new Error("Invalid WEBHOOK_MAX_ATTEMPTS: expected an integer from 1 to 20");
+  problems.add("Invalid WEBHOOK_MAX_ATTEMPTS: expected an integer from 1 to 20");
 }
 if (config.rateLimits.trustedTokens.some((token) => token.length < 32)) {
-  throw new Error("Invalid RATE_LIMIT_TRUSTED_TOKENS: every token must contain at least 32 characters");
+  problems.add("Invalid RATE_LIMIT_TRUSTED_TOKENS: every token must contain at least 32 characters");
 }
 if (config.rateLimits.windowMs < 1_000) {
-  throw new Error("Invalid RATE_LIMIT_WINDOW_MS: expected an integer of at least 1000");
+  problems.add("Invalid RATE_LIMIT_WINDOW_MS: expected an integer of at least 1000");
 }
 for (const [tier, limit] of Object.entries(config.rateLimits.publicRead)) {
   if (limit < 1) {
-    throw new Error(`Invalid RATE_LIMIT_PUBLIC_READ_${tier.toUpperCase()}: expected a positive integer`);
+    problems.add(`Invalid RATE_LIMIT_PUBLIC_READ_${tier.toUpperCase()}: expected a positive integer`);
   }
 }
 if (config.abuseDetection.windowMs < 1_000) {
-  throw new Error("Invalid ABUSE_DETECTION_WINDOW_MS: expected an integer of at least 1000");
+  problems.add("Invalid ABUSE_DETECTION_WINDOW_MS: expected an integer of at least 1000");
 }
 for (const [setting, value] of Object.entries({
   ABUSE_DETECTION_DISTINCT_TARGETS_THRESHOLD: config.abuseDetection.distinctTargetsThreshold,
@@ -283,32 +293,32 @@ for (const [setting, value] of Object.entries({
   ABUSE_DETECTION_WINDOW_REQUESTS_THRESHOLD: config.abuseDetection.windowRequestThreshold,
   ABUSE_DETECTION_MAX_TRACKED_IDENTITIES: config.abuseDetection.maxTrackedIdentities,
 })) {
-  if (value < 1) throw new Error(`Invalid ${setting}: expected a positive integer`);
+  if (value < 1) problems.add(`Invalid ${setting}: expected a positive integer`);
 }
 if (config.abuseDetection.throttleMs < 0) {
-  throw new Error("Invalid ABUSE_DETECTION_THROTTLE_MS: expected a non-negative integer");
+  problems.add("Invalid ABUSE_DETECTION_THROTTLE_MS: expected a non-negative integer");
 }
 if (config.abuseDetection.alertCooldownMs < 0) {
-  throw new Error("Invalid ABUSE_DETECTION_ALERT_COOLDOWN_MS: expected a non-negative integer");
+  problems.add("Invalid ABUSE_DETECTION_ALERT_COOLDOWN_MS: expected a non-negative integer");
 }
 for (const [setting, value] of Object.entries({
   MAX_BODY_BYTES: config.http.maxBodyBytes,
   MAX_UPLOAD_BYTES: config.http.maxUploadBytes,
   MAX_RESPONSE_BYTES: config.http.maxResponseBytes,
 })) {
-  if (value < 1) throw new Error(`Invalid ${setting}: expected a positive integer`);
+  if (value < 1) problems.add(`Invalid ${setting}: expected a positive integer`);
 }
 if (config.http.maxBodyBytes > config.http.maxUploadBytes) {
-  throw new Error("Invalid MAX_BODY_BYTES: must be less than or equal to MAX_UPLOAD_BYTES");
+  problems.add("Invalid MAX_BODY_BYTES: must be less than or equal to MAX_UPLOAD_BYTES");
 }
 if (config.capacityForecast.horizonDays < 1) {
-  throw new Error("Invalid CAPACITY_FORECAST_HORIZON_DAYS: expected a positive integer");
+  problems.add("Invalid CAPACITY_FORECAST_HORIZON_DAYS: expected a positive integer");
 }
 if (config.capacityForecast.sampleWindowDays < 1) {
-  throw new Error("Invalid CAPACITY_FORECAST_SAMPLE_WINDOW_DAYS: expected a positive integer");
+  problems.add("Invalid CAPACITY_FORECAST_SAMPLE_WINDOW_DAYS: expected a positive integer");
 }
 if (config.capacityForecast.minSamples < 2) {
-  throw new Error("Invalid CAPACITY_FORECAST_MIN_SAMPLES: expected an integer of at least 2");
+  problems.add("Invalid CAPACITY_FORECAST_MIN_SAMPLES: expected an integer of at least 2");
 }
 for (const [scope, thresholds] of Object.entries({
   default: config.capacityForecast,
@@ -317,14 +327,37 @@ for (const [scope, thresholds] of Object.entries({
   api: config.capacityForecast.api,
 })) {
   if (thresholds.warningPercent < 1 || thresholds.warningPercent > 100) {
-    throw new Error(`Invalid capacity forecast warning threshold for ${scope}: expected an integer from 1 to 100`);
+    problems.add(`Invalid capacity forecast warning threshold for ${scope}: expected an integer from 1 to 100`);
   }
   if (thresholds.criticalPercent < 1 || thresholds.criticalPercent > 100) {
-    throw new Error(`Invalid capacity forecast critical threshold for ${scope}: expected an integer from 1 to 100`);
+    problems.add(`Invalid capacity forecast critical threshold for ${scope}: expected an integer from 1 to 100`);
   }
   if (thresholds.criticalPercent < thresholds.warningPercent) {
-    throw new Error(`Invalid capacity forecast thresholds for ${scope}: critical must be greater than or equal to warning`);
+    problems.add(`Invalid capacity forecast thresholds for ${scope}: critical must be greater than or equal to warning`);
   }
+}
+
+if (config.port > 65_535) {
+  problems.add("Invalid PORT: expected an integer from 0 to 65535");
+}
+if (!/^mongodb(\+srv)?:\/\/[^/]/.test(config.mongo.uri)) {
+  problems.add("Invalid MONGODB_URI: expected a mongodb:// or mongodb+srv:// connection string");
+}
+if (config.webhooks.endpoints.some((endpoint) => !/^https?:\/\/[^/]/i.test(endpoint) || !URL.canParse(endpoint))) {
+  problems.add("Invalid WEBHOOK_ENDPOINTS: every entry must be an http(s) URL");
+}
+for (const [setting, value] of Object.entries({
+  JOB_POLL_INTERVAL_MS: config.jobs.pollIntervalMs,
+  JOB_HEARTBEAT_MS: config.jobs.heartbeatMs,
+  JOB_TIMEOUT_MS: config.jobs.jobTimeoutMs,
+  JOB_MAX_ATTEMPTS: config.jobs.defaultMaxAttempts,
+  JOB_MONITOR_INTERVAL_MS: config.jobs.monitorIntervalMs,
+  ...(config.retention.enabled ? { RETENTION_INTERVAL_MINUTES: config.retention.intervalMinutes } : {}),
+})) {
+  if (value < 1) problems.add(`Invalid ${setting}: expected a positive integer`);
+}
+if (config.jobs.stallTimeoutMs <= config.jobs.heartbeatMs) {
+  problems.add("Invalid JOB_STALL_TIMEOUT_MS: must be greater than JOB_HEARTBEAT_MS");
 }
 
 export type Config = typeof config;
@@ -347,13 +380,22 @@ function readExternalApiPolicy(service: string) {
 }
 
 // Read once. Existing clients and new clients use the same validated startup snapshot.
-assertProviderConfiguration(config);
+function addProviderProblems(value: ProviderConfiguration, prefix = "EXTERNAL_API_"): void {
+  for (const { setting, code } of validateProviderConfiguration(value)) {
+    problems.add(`Invalid ${setting.replace("EXTERNAL_API_", prefix)} (${code})`);
+  }
+}
+addProviderProblems(config);
+// A bad shared default is reported once above, not again for every service.
+const sharedPolicyValid = validateProviderConfiguration(config).length === 0;
 const policies = new Map(["horizon", "soroban_rpc", "ipfs", "kms", "tee_oracle", "webhook"].map((service) => {
   const policy = readExternalApiPolicy(service);
-  const issues = validateProviderConfiguration({ ...config, externalApi: policy });
-  if (issues.length) throw new Error("Invalid provider policy: " + issues.map(({ setting, code }) => setting.replace("EXTERNAL_API_", `EXTERNAL_API_${service.toUpperCase()}_`) + ` (${code})`).join(", "));
+  if (sharedPolicyValid) addProviderProblems({ ...config, externalApi: policy }, `EXTERNAL_API_${service.toUpperCase()}_`);
   return [service, Object.freeze(policy)] as const;
 }));
+if (problems.size > 0) {
+  throw new Error(`Invalid configuration:\n- ${[...problems].join("\n- ")}`);
+}
 export function externalApiPolicy(service: string) {
   const policy = policies.get(service);
   if (!policy) throw new Error("Unknown external provider");

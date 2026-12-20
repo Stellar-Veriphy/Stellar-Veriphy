@@ -117,6 +117,11 @@ export const INDEXES: Record<string, IndexSpec[]> = {
       serves: "JobQueue.claim (oldest ready job per queue) and per-queue state counts",
     },
     {
+      name: "queue_status_createdAt",
+      key: { queue: 1, status: 1, createdAt: 1 },
+      serves: "JobQueue.stats — oldest pending job per queue",
+    },
+    {
       name: "running_heartbeatAt",
       key: { status: 1, heartbeatAt: 1 },
       partialFilterExpression: { status: "running" },

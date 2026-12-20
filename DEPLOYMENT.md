@@ -10,6 +10,8 @@ This document provides step-by-step instructions for deploying the Provenance co
 
 ## Environment Variables
 
+This section covers contract deployment only. For every key used by the backend, frontend and containers, see the [environment configuration reference](docs/deployment/environment-reference.md).
+
 The following environment variables must be set before deployment:
 
 - `STELLAR_NETWORK`: The network to deploy to (`testnet`, `futurenet`, `mainnet`, or `local`)
@@ -24,6 +26,10 @@ The deployment scripts run `node scripts/validate-contract-deploy-config.mjs pro
 before building or uploading. It validates the network, public key, and Oracle
 contract ID and reports all configuration problems before any deployment
 action.
+
+## Startup validation
+
+The backend and the container image check their configuration before starting and name any missing or invalid key. See [startup validation](docs/deployment/startup-validation.md).
 
 ## Deployment Steps
 
