@@ -34,7 +34,13 @@ jobs:
         with:
           node-version: "20"
           cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            package.json
+            frontend/package.json
+            backend/package.json
+            packages/*/package.json
       - name: Install (clean, frozen lockfile)
         run: pnpm install --frozen-lockfile
       - name: Test the smoke runner

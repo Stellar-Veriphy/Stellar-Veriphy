@@ -30,7 +30,7 @@ jobs:
       # Reads the pnpm version from package.json "packageManager".
       - uses: pnpm/action-setup@v4
 
-      # Caches the pnpm content-addressable store, keyed on pnpm-lock.yaml.
+      # Caches the pnpm content-addressable store, keyed on the dependency inputs.
       # node_modules is deliberately not cached: it contains platform-specific
       # binaries and symlinks that go stale, while the store is safe to reuse
       # and makes `pnpm install --frozen-lockfile` mostly a linking step.
@@ -38,7 +38,13 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            package.json
+            frontend/package.json
+            backend/package.json
+            packages/*/package.json
 
       - run: pnpm install --frozen-lockfile
 
@@ -49,9 +55,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: frontend/.next/cache
-          key: nextjs-${{ env.CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('frontend/**/*.ts', 'frontend/**/*.tsx', 'frontend/**/*.js', 'frontend/**/*.jsx', 'frontend/**/*.css', 'packages/*/src/**', '!frontend/node_modules/**', '!frontend/.next/**') }}
+          key: nextjs-${{ env.CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'frontend/package.json', 'backend/package.json', 'packages/*/package.json') }}-${{ hashFiles('frontend/**/*.ts', 'frontend/**/*.tsx', 'frontend/**/*.js', 'frontend/**/*.jsx', 'frontend/**/*.css', 'packages/*/src/**', '!frontend/node_modules/**', '!frontend/.next/**') }}
           restore-keys: |
-            nextjs-${{ env.CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            nextjs-${{ env.CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'frontend/package.json', 'backend/package.json', 'packages/*/package.json') }}-
 
       - run: pnpm check:frontend
       - run: pnpm build:frontend
@@ -67,7 +73,13 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            package.json
+            frontend/package.json
+            backend/package.json
+            packages/*/package.json
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:backend
 
