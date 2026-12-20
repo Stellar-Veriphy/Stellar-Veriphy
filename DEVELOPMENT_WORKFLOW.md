@@ -514,6 +514,7 @@ node --test scripts/__tests__/check-ci-docs.test.mjs
 node scripts/check-ci-docs.mjs
 node --test scripts/__tests__/check-runtime-matrix.test.mjs
 node scripts/check-runtime-matrix.mjs
+node --test scripts/__tests__/check-clean-build.test.mjs
 ```
 
 Frontend and backend:
@@ -523,6 +524,12 @@ pnpm check:frontend
 pnpm build:frontend
 pnpm --filter frontend test:coverage
 pnpm build:backend
+```
+
+Clean build — copies only git-tracked files to a temporary directory, installs from the lockfile and builds backend and frontend. It reports missing or untracked prerequisites by name; `--preflight` skips the builds and `--keep` keeps the directory.
+
+```bash
+node scripts/check-clean-build.mjs
 ```
 
 Contracts — run inside each of `contracts/oracle`, `contracts/provenance` and `contracts/registry`:
