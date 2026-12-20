@@ -55,6 +55,9 @@ function makeDb(docs: StubDoc[]): Db {
   };
   const col = {
     find() { return cursor; },
+    // The scanner takes a distributed lock around each run.
+    async findOneAndUpdate() { return { owner: "test-instance" }; },
+    async updateOne() { return {}; },
   } as unknown as Collection;
   return {
     collection() { return col; },

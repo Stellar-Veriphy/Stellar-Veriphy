@@ -217,17 +217,18 @@ certificate lookup or verification endpoint.
 ## 10. Compatibility Matrix
 
 The integration surface (HTTP API, widget, and Soroban contract calls) is
-validated against the client and runtime versions below.
+tested only with the client and runtime versions below.
 
-| Surface            | Client / runtime                 | Supported versions        | Automated guarantee                                  |
-| ------------------ | -------------------------------- | ------------------------- | ---------------------------------------------------- |
-| HTTP API           | Node.js                          | 18.x, 20.x, 22.x LTS      | CI runs the API integration suite on each LTS line.  |
-| HTTP API           | Python (`requests`)              | 3.9, 3.10, 3.11, 3.12     | CI runs the Python example tests on each version.    |
-| HTTP API           | Browsers (fetch)                 | Last 2 versions of Chrome, Firefox, Safari, Edge | Widget smoke tests run in CI.        |
-| Widget             | `frontend/public/widget.js`      | Bundled with each release | Widget mount test runs in CI.                        |
-| Wallet             | `@stellar/freighter-api`         | 1.x                       | Type-checked against the pinned version in CI.       |
-| Contract calls     | Stellar CLI (`stellar`)          | 21.x                      | Contract invoke examples are exercised in CI.        |
-| Contract calls     | Soroban SDK (Rust)               | 21.x                      | `cargo test` and `pnpm docs:contracts` run in CI.    |
+| Surface        | Client                     | Runtime version        | Automated guarantee                                          |
+| -------------- | -------------------------- | ---------------------- | ------------------------------------------------------------ |
+| HTTP API       | Node.js server             | 20.x, 22.x             | CI builds the API on both and runs unit tests on 20.x.       |
+| Web app        | Playwright Chromium        | 1.49.1                 | CI runs security header and visual tests in Chromium.        |
+| Wallet         | `@stellar/freighter-api`   | 6.0.1                  | CI builds and lints against the pinned package.              |
+| Contract calls | Soroban SDK (Rust)         | 21.0.0, 21.7.7, 23.0.0 | CI runs `cargo test` for each contract with its pinned SDK.  |
+
+Not tested: Python and other HTTP clients, Firefox, Safari, Edge, the embeddable
+widget (`frontend/public/widget.js`), and any particular Stellar CLI release.
+Examples for them are provided without a compatibility guarantee.
 
 - **Maintenance owner:** the Integrations maintainer (see `CODEOWNERS` for
   `docs/INTEGRATION_GUIDE.md`).

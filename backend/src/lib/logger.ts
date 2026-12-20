@@ -30,7 +30,6 @@ function extractCorrelationId(fields: LogFields | undefined): string | undefined
   }
   return undefined;
 }
-=======
 
 function parseLevel(raw: string | undefined): LogLevel {
   return raw && raw in LEVELS ? (raw as LogLevel) : "info";
@@ -67,7 +66,6 @@ export function isSensitiveKey(key: string): boolean {
   const normalized = normalizeKey(key);
   return SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(normalized));
 }
-=======
 
 /** Recursively redacts sensitive fields from arbitrary log values. */
 export function redact(value: unknown, seen: WeakSet<object> = new WeakSet()): unknown {
@@ -117,7 +115,6 @@ export function createLogger(bindings: LogFields = {}, minLevel: LogLevel = pars
     const stream = LEVELS[level] >= LEVELS.warn ? process.stderr : process.stdout;
     stream.write(JSON.stringify(safeEntry) + "\n");
   };
-=======
 
   return {
     debug: (msg, fields) => write("debug", msg, fields),

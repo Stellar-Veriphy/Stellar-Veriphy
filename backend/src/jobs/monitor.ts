@@ -1,13 +1,19 @@
 import type { Logger } from "../lib/logger.js";
 import {
+  backlogLastSample,
+  jobOldestPendingAge,
   jobOldestReadyAge,
+  jobOldestRunningAge,
   jobsHeartbeatOverdue,
   jobsInState,
   jobsRetryLoopSuspects,
   queueDepthHistory,
+  webhookDeliveriesInState,
+  webhookOldestPendingAge,
 } from "../lib/metrics.js";
 import { QUEUE_NAMES } from "../db/collections.js";
 import type { JobQueue } from "./queue.js";
+import type { WebhookService } from "../webhooks/service.js";
 
 export interface QueueMonitorOptions {
   monitorIntervalMs: number;
@@ -33,6 +39,7 @@ export class QueueMonitor {
     private readonly queue: JobQueue,
     private readonly opts: QueueMonitorOptions,
     private readonly log: Logger,
+    private readonly webhooks?: Pick<WebhookService, "backlog">,
   ) {}
 
   start(): void {
@@ -48,6 +55,8 @@ export class QueueMonitor {
   async tick(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    // Sampled separately so a failure in one source does not hide the other.
+    await this.sampleWebhooks();
     try {
       await this.queue.recoverStalled(this.opts.stallTimeoutMs);
       const stats = await this.queue.stats({
@@ -61,6 +70,8 @@ export class QueueMonitor {
         jobsInState.set({ queue: q.queue, state: "running" }, q.running);
         jobsInState.set({ queue: q.queue, state: "dead" }, q.dead);
         jobOldestReadyAge.set({ queue: q.queue }, q.oldestReadyAgeSeconds);
+        jobOldestPendingAge.set({ queue: q.queue }, q.oldestPendingAgeSeconds);
+        jobOldestRunningAge.set({ queue: q.queue }, q.oldestRunningAgeSeconds);
 
         // Capacity forecast history: sample queue depth tagged by release so trends
         // can be compared across releases.
@@ -93,10 +104,24 @@ export class QueueMonitor {
         });
       }
       this.reported = seen;
+      backlogLastSample.set({ source: "jobs" }, Math.floor(Date.now() / 1000));
     } catch (err) {
       this.log.error("queue monitor tick failed", { err });
     } finally {
       this.running = false;
+    }
+  }
+
+  private async sampleWebhooks(): Promise<void> {
+    if (!this.webhooks) return;
+    try {
+      const { pending, failed, oldestPendingAgeSeconds } = await this.webhooks.backlog();
+      webhookDeliveriesInState.set({ status: "pending" }, pending);
+      webhookDeliveriesInState.set({ status: "failed" }, failed);
+      webhookOldestPendingAge.set(oldestPendingAgeSeconds);
+      backlogLastSample.set({ source: "webhooks" }, Math.floor(Date.now() / 1000));
+    } catch (err) {
+      this.log.error("webhook backlog sample failed", { err });
     }
   }
 }

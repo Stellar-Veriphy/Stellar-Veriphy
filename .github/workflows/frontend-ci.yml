@@ -40,22 +40,17 @@ jobs:
         with:
           node-version: 20
           cache: "pnpm"
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            pnpm-workspace.yaml
-            package.json
-            frontend/package.json
-            backend/package.json
-            packages/*/package.json
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build frontend
-        run: pnpm --filter frontend build
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend bundle build" --log "$GITHUB_WORKSPACE/test-reports/bundle-build.log" -- pnpm --filter frontend build
 
       - name: Check bundle budgets
-        run: pnpm --filter frontend bundle:check
+        run: >-
+          node "$GITHUB_WORKSPACE/scripts/ci/run-with-report.mjs" --suite "Frontend bundle budgets" --log "$GITHUB_WORKSPACE/test-reports/bundle-budget.log" -- pnpm --filter frontend bundle:check
 
       - name: Upload bundle reports
         if: always()
@@ -65,3 +60,11 @@ jobs:
           path: frontend/.bundle-reports
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Upload failure reports
+        if: failure()
+        uses: ./.github/actions/upload-failure-reports
+        with:
+          name: bundle-failure-reports
+          path: |
+            test-reports/

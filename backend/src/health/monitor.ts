@@ -26,12 +26,12 @@ export interface DependencyStatus {
   checkedAt?: string;
   latencyMs?: number;
   attempts?: number;
-  lastSuccessAt?: string;
-  downSince?: string;
+  lastSuccessAt?: string | undefined;
+  downSince?: string | undefined;
   consecutiveFailures: number;
-  message?: string;
-  error?: { reason: FailureReason; message: string };
-  details?: Record<string, unknown>;
+  message?: string | undefined;
+  error?: { reason: FailureReason; message: string } | undefined;
+  details?: Record<string, unknown> | undefined;
   remediation: string;
 }
 
@@ -59,7 +59,7 @@ export interface CapacitySample {
   /** Observed usage in the resource's native unit (bytes, messages, requests/min, ...). */
   value: number;
   /** Release tag the sample was collected under, for cross-release comparison. */
-  release?: string;
+  release?: string | undefined;
 }
 
 export interface CapacityThreshold {
@@ -90,8 +90,8 @@ export interface CapacityForecastAssumptions {
   growthModel: "linear";
   release: string;
   sampleCount: number;
-  windowStart?: string;
-  windowEnd?: string;
+  windowStart?: string | undefined;
+  windowEnd?: string | undefined;
 }
 
 export interface CapacityForecast {
@@ -104,7 +104,7 @@ export interface CapacityForecast {
   growthPerHour: number;
   critical: number;
   /** Epoch ms when the critical threshold is projected to be crossed, if within the horizon. */
-  thresholdEtaMs?: number;
+  thresholdEtaMs?: number | undefined;
   warning: boolean;
   assumptions: CapacityForecastAssumptions;
   /** Per-release aggregates for comparing historical usage across releases. */
@@ -127,8 +127,8 @@ const CAPACITY_SAMPLE_LIMIT = 5_000;
 
 function linearFit(samples: CapacitySample[]): { slopePerMs: number; intercept: number } {
   const n = samples.length;
-  if (n < 2) return { slopePerMs: 0, intercept: n === 1 ? samples[0].value : 0 };
-  const base = samples[0].at;
+  if (n < 2) return { slopePerMs: 0, intercept: n === 1 ? samples[0]!.value : 0 };
+  const base = samples[0]!.at;
   let sumX = 0;
   let sumY = 0;
   let sumXY = 0;
@@ -288,11 +288,11 @@ export class HealthMonitor {
         growthModel: "linear",
         release: cfg.release,
         sampleCount: windowed.length,
-        windowStart: windowed.length ? new Date(windowed[0].at).toISOString() : undefined,
-        windowEnd: windowed.length ? new Date(windowed[windowed.length - 1].at).toISOString() : undefined,
+        windowStart: windowed.length ? new Date(windowed[0]!.at).toISOString() : undefined,
+        windowEnd: windowed.length ? new Date(windowed[windowed.length - 1]!.at).toISOString() : undefined,
       };
 
-      const current = windowed.length ? windowed[windowed.length - 1].value : 0;
+      const current = windowed.length ? windowed[windowed.length - 1]!.value : 0;
       if (windowed.length < cfg.minSamples) {
         forecasts.push({
           resource,
@@ -309,7 +309,7 @@ export class HealthMonitor {
       }
 
       const { slopePerMs, intercept } = linearFit(windowed);
-      const base = windowed[0].at;
+      const base = windowed[0]!.at;
       const projected = Math.max(0, intercept + slopePerMs * (now + cfg.horizonMs - base));
       const growthPerHour = slopePerMs * 3_600_000;
 

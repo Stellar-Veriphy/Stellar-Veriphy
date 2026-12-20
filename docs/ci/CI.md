@@ -48,6 +48,23 @@ There's no unified cross-language test-result check (e.g. a single GitHub
 Checks annotation combining Jest + Cargo + Playwright) — each job's own log
 and uploaded artifacts are the source of truth today.
 
+## Finding the report for a failed job
+
+Suites in `ci.yml`, `frontend-ci.yml` and `visual-regression.yml` run through
+[`scripts/ci/run-with-report.mjs`](../../scripts/ci/run-with-report.mjs). When
+one fails:
+
+1. The job summary shows a **Failed suite: <name>** heading with the failing lines.
+2. The full logs are kept for 14 days or less as a `*-failure-reports` artifact,
+   linked from the same summary (visual regression: `visual-regression-report`).
+
+To reproduce the same output locally:
+
+```bash
+node scripts/ci/run-with-report.mjs --suite "Shared tests" \
+  --log test-reports/shared.log -- pnpm --filter @stellarveriphy/shared test
+```
+
 ## Blocking merges on failure
 
 `ci-complete` only reports status — GitHub doesn't let a workflow enforce

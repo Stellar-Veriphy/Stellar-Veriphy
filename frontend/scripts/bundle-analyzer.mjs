@@ -26,7 +26,6 @@ const REPORT_FILE = `${REPORT_DIR}/bundle-report-${TIMESTAMP}.json`;
 const BUDGET_MODE = process.env.BUNDLE_BUDGET_MODE === 'warn' ? 'warn' : 'error';
 // Default budget (KB, gzipped) applied to routes without an explicit budget.
 const DEFAULT_ROUTE_BUDGET_KB = 250;
-=======
 
 // Ensure report directory exists
 if (!readdirSync('.').includes('.bundle-reports')) {

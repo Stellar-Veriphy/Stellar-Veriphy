@@ -37,14 +37,15 @@ import { SkipToContentLink } from "@/utils/accessibility";
 // #1088 — validate locale tags before they reach user-facing rendering
 import { DEFAULT_LOCALE, normalizeLocaleTag } from "@/i18n/locales";
 
+// Font files come from the declared `geist` dependency, so clean checkouts have them.
 // #917 — custom fonts with metric-matched fallbacks to minimise layout shift
 // during font swap. `size-adjust`/`ascent-override`/`descent-override` align the
 // fallback's metrics with the custom face so text occupies the same space.
 const GeistSans = localFont({
   src: [
-    { path: "../public/fonts/Geist-Regular.woff2", weight: "400", style: "normal" },
-    { path: "../public/fonts/Geist-Medium.woff2", weight: "500", style: "normal" },
-    { path: "../public/fonts/Geist-Bold.woff2", weight: "700", style: "normal" },
+    { path: "../node_modules/geist/dist/fonts/geist-sans/Geist-Regular.woff2", weight: "400", style: "normal" },
+    { path: "../node_modules/geist/dist/fonts/geist-sans/Geist-Medium.woff2", weight: "500", style: "normal" },
+    { path: "../node_modules/geist/dist/fonts/geist-sans/Geist-Bold.woff2", weight: "700", style: "normal" },
   ],
   variable: "--font-geist-sans",
   display: "swap",
@@ -60,8 +61,8 @@ const GeistSans = localFont({
 
 const GeistMono = localFont({
   src: [
-    { path: "../public/fonts/GeistMono-Regular.woff2", weight: "400", style: "normal" },
-    { path: "../public/fonts/GeistMono-Medium.woff2", weight: "500", style: "normal" },
+    { path: "../node_modules/geist/dist/fonts/geist-mono/GeistMono-Regular.woff2", weight: "400", style: "normal" },
+    { path: "../node_modules/geist/dist/fonts/geist-mono/GeistMono-Medium.woff2", weight: "500", style: "normal" },
   ],
   variable: "--font-geist-mono",
   display: "swap",

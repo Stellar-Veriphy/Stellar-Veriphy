@@ -48,7 +48,6 @@ function formatTimestamp(ts: number, locale?: string): string {
 function formatNumber(value: number, locale?: string, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(locale, options).format(value);
 }
-=======
 
 function truncateHash(hash: string, chars = 16): string {
   if (hash.length <= chars * 2 + 3) return hash;
@@ -177,7 +176,6 @@ export function CertificateResultCard({
   const formattedCertificateIdDisplay = Number.isFinite(Number(certificate.id))
     ? formattedCertificateId
     : certificate.id;
-=======
 
   // Compute confidence from the oracle evidence + manifest attached to this result
   const confidence = useConfidenceScore(result.evidence, result.manifest);
@@ -204,7 +202,6 @@ export function CertificateResultCard({
         Verification result for certificate {formattedCertificateIdDisplay}: {outcome} ({statusLabel}). Evidence:{" "}
         {evidenceSummary}.
       </p>
-=======
       {/* ── Header ── */}
       <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
@@ -215,7 +212,6 @@ export function CertificateResultCard({
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
               Certificate #{formattedCertificateIdDisplay}
             </h3>
-=======
             {displayName && (
               <p className="text-sm text-gray-500 dark:text-gray-400">{displayName}</p>
             )}
@@ -244,7 +240,6 @@ export function CertificateResultCard({
           <DetailRow label="Certificate ID" value={formattedCertificateIdDisplay} mono copyable />
           <DetailRow label="Owner" value={owner} mono copyable />
           <DetailRow label="Created" value={formatTimestamp(certificate.timestamp, locale)} />
-=======
           {isLocked && <DetailRow label="Locked" value="Yes - Certificate is immutable" />}
         </dl>
 
@@ -307,7 +302,6 @@ export function CertificateResultCard({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Open certificate #${formattedCertificateIdDisplay} in a new tab`}
-=======
               className="inline-flex items-center gap-1.5 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
             >
               <svg

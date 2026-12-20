@@ -1,4 +1,6 @@
 # Prometheus alert rules for the StellarVeriphy backend.
+# Every alert carries an `owner` role; ownership, first actions and escalation:
+# docs/operations/alert-ownership.md
 # Runbooks: docs/operations/{health-checks,job-queue,data-retention,database-indexes,provider-outage-drill,abuse-detection}.md
 groups:
   - name: dependencies
@@ -6,7 +8,7 @@ groups:
       - alert: CriticalDependencyDown
         expr: max by (dependency) (sv_dependency_health{critical="true"}) == 0
         for: 1m
-        labels: { severity: page }
+        labels: { severity: page, owner: on-call-engineer }
         annotations:
           summary: "Critical dependency {{ $labels.dependency }} is down"
           description: "Pods are failing readiness. See GET /health for the error and remediation hint."
@@ -15,7 +17,7 @@ groups:
       - alert: DependencyDown
         expr: max by (dependency) (sv_dependency_health{critical="false"}) == 0
         for: 5m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Dependency {{ $labels.dependency }} has been down for 5 minutes"
           description: "Dependent jobs are retrying with backoff. Check GET /health and the 'dependency down' log for the reason."
@@ -28,7 +30,7 @@ groups:
       - alert: VerificationProviderDown
         expr: max by (dependency) (sv_dependency_health{dependency=~"soroban_rpc|ipfs|kms|tee_oracle"}) == 0
         for: 2m
-        labels: { severity: page }
+        labels: { severity: page, owner: on-call-engineer }
         annotations:
           summary: "Verification provider {{ $labels.dependency }} is down"
           description: "A verification provider is unavailable. Fallback/degraded mode should engage; confirm via GET /health and the 'dependency down' log."
@@ -37,7 +39,7 @@ groups:
       - alert: VerificationProviderDegraded
         expr: max by (dependency) (sv_dependency_health{dependency=~"soroban_rpc|ipfs|kms|tee_oracle"}) == 1
         for: 15m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Verification provider {{ $labels.dependency }} degraded for 15 minutes"
           description: "Provider is reachable but unhealthy; degraded mode may be active. Validate fallback behavior."
@@ -45,7 +47,7 @@ groups:
 
       - alert: VerificationProviderHealthChecksStale
         expr: time() - max by (dependency) (sv_dependency_last_success_timestamp_seconds{dependency=~"soroban_rpc|ipfs|kms|tee_oracle"}) > 600
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "No successful health check for verification provider {{ $labels.dependency }} in 10 minutes"
           description: "Health checks are not reporting; alerts may be blind to a provider outage."
@@ -54,14 +56,14 @@ groups:
       - alert: DependencyDegraded
         expr: max by (dependency) (sv_dependency_health) == 1
         for: 15m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Dependency {{ $labels.dependency }} degraded for 15 minutes"
           runbook: docs/operations/health-checks.md#dependencies
 
       - alert: DependencyHealthChecksStale
         expr: time() - max by (dependency) (sv_dependency_last_success_timestamp_seconds) > 600
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "No successful health check for {{ $labels.dependency }} in 10 minutes"
 
@@ -70,15 +72,42 @@ groups:
       - alert: JobBacklogGrowing
         expr: max by (queue) (sv_job_oldest_ready_age_seconds) > 600
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Oldest ready {{ $labels.queue }} job has waited over 10 minutes"
           description: "Workers are down, saturated, or the queue has no handlers."
           runbook: docs/operations/job-queue.md#identifying-retry-loops-and-stalled-jobs
 
+      - alert: JobPendingTooLong
+        expr: max by (queue) (sv_job_oldest_pending_age_seconds) > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "A {{ $labels.queue }} job has been pending for over an hour"
+          description: "Includes retry backoff, so this catches work that keeps failing without becoming a ready backlog."
+          runbook: docs/operations/job-queue.md#backlog-and-delayed-work
+
+      - alert: WebhookBacklogAging
+        expr: max(sv_webhook_oldest_pending_age_seconds) > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "A webhook delivery has been pending for over an hour"
+          description: "A receiver is failing or the notification queue is not being worked."
+          runbook: docs/operations/webhooks.md#metrics
+
+      - alert: BacklogMetricsStale
+        expr: time() - max by (source) (sv_backlog_last_sample_timestamp_seconds) > 300
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.source }} backlog metrics have not updated in 5 minutes"
+          description: "Backlog gauges are frozen at their last values, so other queue alerts cannot be trusted."
+          runbook: docs/operations/job-queue.md#backlog-and-delayed-work
+
       - alert: JobDeadLetterRate
         expr: sum by (queue, type) (increase(sv_jobs_finished_total{outcome="dead"}[15m])) > 5
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "{{ $value }} {{ $labels.queue }}/{{ $labels.type }} jobs dead-lettered in 15m"
           description: "Check topDeadErrors24h in GET /admin/jobs and sv_job_failures_total by code."
@@ -89,21 +118,21 @@ groups:
           sum by (queue) (rate(sv_jobs_finished_total{outcome!="succeeded"}[15m]))
             / sum by (queue) (rate(sv_jobs_finished_total[15m])) > 0.25
         for: 15m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Over 25% of {{ $labels.queue }} job attempts are failing"
 
       - alert: JobRetryLoop
         expr: max by (queue) (sv_jobs_retry_loop_suspects) > 0
         for: 30m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "{{ $labels.queue }} has jobs stuck retrying"
           runbook: docs/operations/job-queue.md#identifying-retry-loops-and-stalled-jobs
 
       - alert: JobsStalling
         expr: sum by (queue) (increase(sv_jobs_stalled_total[30m])) > 3
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "{{ $labels.queue }} jobs are stalling (workers crashing or hanging)"
           runbook: docs/operations/job-queue.md#identifying-retry-loops-and-stalled-jobs
@@ -112,14 +141,14 @@ groups:
     rules:
       - alert: RetentionCleanupFailing
         expr: sum by (task) (increase(sv_cleanup_runs_total{outcome="failure"}[3h])) > 0
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Retention task {{ $labels.task }} is failing"
           runbook: docs/operations/data-retention.md
 
       - alert: RetentionCleanupNotRunning
         expr: time() - max by (task) (sv_cleanup_last_success_timestamp_seconds) > 6 * 3600
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Retention task {{ $labels.task }} has not succeeded in 6 hours"
           runbook: docs/operations/data-retention.md#schedule
@@ -138,7 +167,7 @@ groups:
               / sv_db_pool_connections_max{pool="mongodb"} < 0.95
           )
         for: 5m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "MongoDB connection pool is at least 80% utilized"
           description: "Current pool utilization is {{ $value | humanizePercentage }}. Recommended warning threshold: 80% sustained for 5 minutes. Check slow queries, long-running operations, traffic spikes, and the configured pool/server limits."
@@ -149,7 +178,7 @@ groups:
           sv_db_pool_connections_in_use{pool="mongodb"}
             / sv_db_pool_connections_max{pool="mongodb"} >= 0.95
         for: 2m
-        labels: { severity: page }
+        labels: { severity: page, owner: on-call-engineer }
         annotations:
           summary: "MongoDB connection pool is at least 95% utilized"
           description: "Current pool utilization is {{ $value | humanizePercentage }}. Recommended critical threshold: 95% sustained for 2 minutes. Requests may soon queue or time out; inspect checked-out connections and MongoDB server connection limits."
@@ -158,7 +187,7 @@ groups:
       - alert: SlowVerificationQueries
         expr: sum by (collection, command) (rate(sv_db_slow_commands_total[10m])) > 0.1
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: backend-maintainer }
         annotations:
           summary: "Slow MongoDB {{ $labels.command }} on {{ $labels.collection }}"
           description: "Look for 'slow mongodb command' logs to get the query shape, then explain() it."
@@ -168,7 +197,7 @@ groups:
     rules:
       - alert: PublicLookupScrapingSuspect
         expr: sum by (pattern, tier) (increase(sv_abuse_detection_signals_total[5m])) > 5
-        labels: { severity: warning }
+        labels: { severity: warning, owner: security-lead }
         annotations:
           summary: "Repeated public lookup pattern {{ $labels.pattern }} detected for {{ $labels.tier }} tier"
           description: "Abuse detection flagged automated scraping or polling on public verification/certificate lookups. Responses are privacy-safe; review pattern metrics and logs (hashed identity prefix only). Thresholds are configurable via ABUSE_DETECTION_* environment variables."
@@ -177,7 +206,7 @@ groups:
       - alert: PublicLookupAbuseThrottling
         expr: sum by (tier) (increase(sv_abuse_detection_lookups_total{outcome="throttled"}[5m])) > 20
         for: 5m
-        labels: { severity: warning }
+        labels: { severity: warning, owner: security-lead }
         annotations:
           summary: "{{ $labels.tier }} public lookup requests are being throttled for suspected abuse"
           description: "Sustained throttling indicates an active scraper or a client exceeding public lookup limits. Check whether a legitimate integration needs trusted-tier credentials or higher configurable limits."

@@ -91,6 +91,8 @@ services:
       DATABASE_URL: postgresql://staging_user:${STAGING_DB_PASSWORD:-staging_password_change_me}@postgres:5432/stellar_veriphy_staging
       REDIS_URL: redis://:${STAGING_REDIS_PASSWORD:-staging_redis_password}@redis:6379
       STELLAR_NETWORK: testnet
+      # Required by the image entrypoint (see docs/deployment/startup-validation.md).
+      NEXT_PUBLIC_NETWORK: testnet
       LOG_LEVEL: info
     depends_on:
       postgres:
@@ -120,6 +122,8 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
+      # The service-level indicators use a 28-day window.
+      - "--storage.tsdb.retention.time=35d"
     networks:
       - staging-network
     restart: unless-stopped

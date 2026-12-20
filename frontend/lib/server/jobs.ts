@@ -12,6 +12,7 @@ import {
 import { collection } from "./json-collection";
 import { getUpload } from "./uploads";
 import { PipelineObserver } from "./pipeline-observability";
+import { recordVerificationFailure, recordVerificationSuccess } from "./verification-metrics";
 
 const jobs = () => collection<VerificationJob>("verification-jobs");
 
@@ -113,6 +114,7 @@ async function runWorker() {
             // Local verification has no irreversible external effect. Publishing the result and
             // cancellation compete under this lock. External anchoring must add a durable fence.
             await jobs().put({ ...current, status: "certified", completedAt: new Date().toISOString(), result });
+            recordVerificationSuccess();
           }),
           { dependency: { source: "verification-worker", target: "storage" } },
         );
@@ -125,6 +127,7 @@ async function runWorker() {
             if (current?.status !== "processing" || controller.signal.aborted) return;
             const failure = safeVerificationFailure((error as { code?: unknown } | null)?.code);
             await jobs().put({ ...current, status: "failed", completedAt: new Date().toISOString(), failure });
+            recordVerificationFailure(failure.code);
           }),
           { dependency: { source: "verification-worker", target: "storage" } },
         );

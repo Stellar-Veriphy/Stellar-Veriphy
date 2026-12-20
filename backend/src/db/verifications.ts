@@ -55,7 +55,7 @@ export class VerificationRepository {
    * Index: creator_createdAt. Keyset pagination: pass the last item's createdAt as `before`
    * instead of using skip(), which scans and discards every skipped document.
    */
-  listByCreator(creator: string, { limit = 20, before }: { limit?: number; before?: Date } = {}) {
+  listByCreator(creator: string, { limit = 20, before }: { limit?: number; before?: Date | undefined } = {}) {
     const filter: Filter<VerificationDoc> = { creator, softDeletedAt: { $exists: false } };
     if (before) filter.createdAt = { $lt: before };
     return this.col

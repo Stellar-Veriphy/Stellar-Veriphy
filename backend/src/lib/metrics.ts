@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { VERIFICATION_RESULT_CLASSES } from "../verification-errors.js";
 import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from "prom-client";
 
 /**
@@ -221,6 +222,27 @@ export const jobOldestReadyAge = new Gauge({
   registers,
 });
 
+export const jobOldestPendingAge = new Gauge({
+  name: "sv_job_oldest_pending_age_seconds",
+  help: "Age of the oldest job still waiting to finish its turn, including retry backoff (0 when none are queued)",
+  labelNames: ["queue"] as const,
+  registers,
+});
+
+export const jobOldestRunningAge = new Gauge({
+  name: "sv_job_oldest_running_age_seconds",
+  help: "Time since the longest-running job attempt started (0 when nothing is running)",
+  labelNames: ["queue"] as const,
+  registers,
+});
+
+export const backlogLastSample = new Gauge({
+  name: "sv_backlog_last_sample_timestamp_seconds",
+  help: "Unix time backlog gauges were last sampled successfully, by source: jobs or webhooks",
+  labelNames: ["source"] as const,
+  registers,
+});
+
 export const jobsRetryLoopSuspects = new Gauge({
   name: "sv_jobs_retry_loop_suspects",
   help: "Active jobs at or above JOB_RETRY_LOOP_THRESHOLD attempts, or stalled more than once",
@@ -234,6 +256,22 @@ export const jobsHeartbeatOverdue = new Gauge({
   labelNames: ["queue"] as const,
   registers,
 });
+
+// --- Verification results (#1124) --------------------------------------------
+// Both labels come from fixed lists: never add IDs, hashes, creators or file metadata.
+
+export const verificationResults = new Counter({
+  name: "sv_verification_results_total",
+  help: "Finished verifications by result (succeeded, service_fault, verification_outcome) and category",
+  labelNames: ["result", "category"] as const,
+  registers,
+});
+
+// Start every series at zero so the first failure of a kind is visible to increase().
+verificationResults.inc({ result: "succeeded", category: "none" }, 0);
+for (const [code, result] of Object.entries(VERIFICATION_RESULT_CLASSES)) {
+  if (result) verificationResults.inc({ result, category: code.toLowerCase() }, 0);
+}
 
 // --- Retention cleanup (#772) ------------------------------------------------
 
@@ -409,8 +447,14 @@ export const webhookDeliveryDuration = new Histogram({
 
 export const webhookDeliveriesInState = new Gauge({
   name: "sv_webhook_deliveries",
-  help: "Webhook deliveries currently in each state (sampled when operators list deliveries)",
+  help: "Webhook deliveries currently in each state (pending and failed are sampled periodically; delivered when operators list)",
   labelNames: ["status"] as const,
+  registers,
+});
+
+export const webhookOldestPendingAge = new Gauge({
+  name: "sv_webhook_oldest_pending_age_seconds",
+  help: "Age of the oldest webhook delivery still pending (0 when none are pending)",
   registers,
 });
 

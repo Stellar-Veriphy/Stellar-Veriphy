@@ -62,7 +62,7 @@ export interface ExternalApiErrorMeta {
   /** Credentials and query string stripped. */
   url: string;
   reason: ExternalFailureReason;
-  status?: number;
+  status?: number | undefined;
   attempts: number;
   timeoutMs: number;
   durationMs: number;
@@ -88,7 +88,7 @@ export class ExternalApiError extends Error {
 export interface ExternalRequestInit extends Omit<RequestInit, "signal" | "body" | "headers"> {
   headers?: Record<string, string>;
   /** Only string bodies, so a request can be resent unchanged on retry. */
-  body?: string;
+  body?: string | undefined;
   /** Caller cancellation (e.g. a job's AbortSignal). Never retried. */
   signal?: AbortSignal;
   /** Allow retrying a non-idempotent method (e.g. a POST that carries an idempotency key). */
@@ -100,7 +100,7 @@ export interface ExternalRequestInit extends Omit<RequestInit, "signal" | "body"
 interface AttemptFailure {
   reason: ExternalFailureReason;
   status?: number;
-  retryAfterMs?: number;
+  retryAfterMs?: number | undefined;
   message: string;
   cause?: unknown;
 }
@@ -184,7 +184,7 @@ export class ExternalApiClient {
 
       let failure: AttemptFailure;
       try {
-        const res = await fetch(url, { ...fetchInit, method, signal });
+        const res = await fetch(url, { ...fetchInit, method, signal } as RequestInit);
         const text = await res.text();
         if (res.ok) {
           this.observe(method, "success", attemptStarted, policy);

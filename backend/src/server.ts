@@ -1,4 +1,4 @@
-import { publicVerification, verificationError } from "./verification-errors.js";
+import { publicVerification, verificationError, verificationErrorFromFailure } from "./verification-errors.js";
 import { pipeline } from "node:stream/promises";
 import { maskVerification } from "./security/policy.js";
 import type { SecurityService } from "./security/service.js";
@@ -41,7 +41,7 @@ export interface ServerDeps {
   batchValidation?: import("./db/batch-validate.js").BatchValidationRepository;
 }
 
-type Params = Record<string, string>;
+type Params = Record<"certId" | "creator" | "id" | "jobId" | "name" | "token", string>;
 type Handler = (req: IncomingMessage, res: ServerResponse, params: Params, url: URL) => Promise<void>;
 
 /**
@@ -135,7 +135,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 function apiVersionFromPath(pathname: string): { version: string; pathname: string } | undefined {
   const match = /^\/api\/v([0-9]+)(\/.*)?$/.exec(pathname);
   if (!match) return undefined;
-  return { version: match[1], pathname: `/api${match[2] ?? ""}` || "/api" };
+  return { version: match[1]!, pathname: `/api${match[2] ?? ""}` || "/api" };
 }
 
 /** Generates or accepts a safe, non-sensitive correlation identifier (#1049). */
@@ -235,7 +235,8 @@ function requestLogger(log: Logger, requestId: string): Logger {
   } as Logger;
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readRawBody(req: IncomingMessage): Promise<Buffer> {
+  const limit = config.http.maxBodyBytes;
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -1098,7 +1099,7 @@ export function createHttpServer({ security, health, queue, cleanup, verificatio
     const route = routes.find((r) => r.method === req.method && r.pattern.test(url.pathname));
     if (!route) return send(res, 404, { error: "Not found", requestId });
 
-    const params = { ...(route.pattern.exec(url.pathname)?.groups ?? {}) };
+    const params = { ...((route.pattern.exec(url.pathname)?.groups as Params | undefined) ?? ({} as Params)) };
     // Route label for metrics: the pattern source, so cardinality stays bounded (#853).
     const routeLabel = `${route.method} ${route.pattern.source}`;
     const handle = async () => {

@@ -14,7 +14,6 @@ import {
 import { JobError, errorCode, errorMessage } from "../jobs/errors.js";
 import type { JobQueue } from "../jobs/queue.js";
 import type { JobContext } from "../jobs/worker.js";
-import { validateWebhookEvent, WebhookEventValidationError } from "../../../packages/shared/validation/webhookEvents.js";
 
 export const WEBHOOK_JOB_TYPE = "webhook.deliver";
 const WEBHOOK_QUEUE = "notification" as const;
@@ -100,19 +99,9 @@ export class WebhookService {
 
   /** Records one delivery per configured endpoint and queues it. Safe to call repeatedly for the same event. */
   async publish(event: WebhookEvent): Promise<PublishResult> {
-    const validation = validateWebhookEvent(event.type, event.data);
-    if (!validation.ok) {
-      throw new WebhookEventValidationError(event.type, validation.errors);
-    }
     const eventId = event.id ?? `evt_${randomUUID().replace(/-/g, "")}`;
     const createdAt = event.occurredAt ?? new Date();
-    const body = JSON.stringify({
-      id: eventId,
-      type: event.type,
-      schemaVersion: validation.schemaVersion,
-      createdAt: createdAt.toISOString(),
-      data: validation.data,
-    });
+    const body = JSON.stringify({ id: eventId, type: event.type, createdAt: createdAt.toISOString(), data: event.data });
     const result: PublishResult = { eventId, deliveries: [] };
 
     for (const endpoint of this.opts.endpoints) {
@@ -239,7 +228,7 @@ export class WebhookService {
     const now = new Date();
     const delivery = await this.col.findOneAndUpdate(
       { _id: id, status: "failed" },
-      { $set: { status: "pending", attempts: 0, updatedAt: now }, $unset: { failedAt: "" }, $inc: { manualRedeliveries: 1 } },
+      { $set: { status: "pending", attempts: 0, requeuedAt: now, updatedAt: now }, $unset: { failedAt: "" }, $inc: { manualRedeliveries: 1 } },
       { returnDocument: "after" },
     );
     if (!delivery) return false;
@@ -261,7 +250,7 @@ export class WebhookService {
   }
 
   /** Index: status_updatedAt / eventId. Also refreshes the sv_webhook_deliveries gauge. */
-  async listDeliveries({ status, eventId, limit = 50 }: { status?: WebhookDeliveryStatus; eventId?: string; limit?: number }) {
+  async listDeliveries({ status, eventId, limit = 50 }: { status?: WebhookDeliveryStatus | undefined; eventId?: string | undefined; limit?: number }) {
     const filter: Filter<WebhookDeliveryDoc> = {};
     if (status) filter.status = status;
     if (eventId) filter.eventId = eventId;
@@ -278,6 +267,25 @@ export class WebhookService {
     const counts = { pending, delivered, failed };
     for (const [state, n] of Object.entries(counts)) webhookDeliveriesInState.set({ status: state }, n);
     return { counts, items: items.map((d) => ({ ...d, endpoint: safeUrl(d.endpoint) })) };
+  }
+
+  /** Index: status_updatedAt. Backlog snapshot for the periodic queue monitor. */
+  async backlog(): Promise<{ pending: number; failed: number; oldestPendingAgeSeconds: number }> {
+    const [pending, failed] = await Promise.all([
+      this.col
+        .aggregate<{ count: number; since: Date }>([
+          { $match: { status: "pending" } },
+          { $group: { _id: null, count: { $sum: 1 }, since: { $min: { $ifNull: ["$requeuedAt", "$createdAt"] } } } },
+        ])
+        .toArray(),
+      this.col.countDocuments({ status: "failed" }),
+    ]);
+    const since = pending[0]?.since;
+    return {
+      pending: pending[0]?.count ?? 0,
+      failed,
+      oldestPendingAgeSeconds: since ? Math.max(0, Math.round((Date.now() - since.getTime()) / 1000)) : 0,
+    };
   }
 
   private async schedule(deliveryId: ObjectId, delivery: WebhookDeliveryDoc): Promise<void> {

@@ -191,17 +191,14 @@ async function runMigration(
   let processed = existing?.processed ?? 0;
   let skipped = existing?.skipped ?? 0;
 
-  log.info(
-    {
+  log.info("starting contract storage migration", {
       migrationId,
       stage,
       runId,
       resumedFrom,
       batchSize,
       dryRun,
-    },
-    "starting contract storage migration",
-  );
+    });
 
   const checkpoint: CheckpointDoc = {
     migrationId,
@@ -262,17 +259,14 @@ async function runMigration(
         await saveCheckpoint(db, checkpoint);
       }
 
-      log.info(
-        {
+      log.info("batch processed", {
           migrationId,
           stage,
           runId,
           processed,
           skipped,
           lastProcessedId: lastProcessedId ? String(lastProcessedId) : null,
-        },
-        "batch processed",
-      );
+        });
 
       if (batch.length < batchSize) {
         break;
@@ -311,14 +305,11 @@ async function runMigration(
       checkpoint.error = message;
       checkpoint.updatedAt = finishedAt;
       await saveCheckpoint(db, checkpoint).catch((saveErr) => {
-        log.error(
-          { err: saveErr, migrationId, stage, runId },
-          "failed to persist failed checkpoint",
-        );
+        log.error("failed to persist failed checkpoint", { err: saveErr, migrationId, stage, runId });
       });
     }
 
-    log.error({ err, migrationId, stage, runId }, "migration failed");
+    log.error("migration failed", { err, migrationId, stage, runId });
 
     return {
       migrationId,
@@ -343,7 +334,7 @@ async function main(): Promise<void> {
     options = parseOptions();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    log.error({ err }, "invalid arguments");
+    log.error("invalid arguments", { err });
     process.stderr.write(`${message}\n`);
     process.exitCode = 1;
     return;

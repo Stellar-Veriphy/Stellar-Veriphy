@@ -13,9 +13,8 @@
  * Install it with:  npm install fast-xml-parser
  */
 
+import type { ContentManifest } from "@stellarveriphy/shared/types";
 import { XMLBuilder } from "fast-xml-parser";
-
-import type { ContentManifest } from "../../packages/shared/types";
 
 // ---------------------------------------------------------------------------
 // Types

@@ -23,6 +23,22 @@ export interface VerificationErrorResponse {
   requestId?: string;
 }
 
+/**
+ * Splits failures for monitoring: a "service_fault" is ours to fix, a "verification_outcome" is the
+ * service working correctly and saying no. Cancellation is neither and is not counted.
+ */
+export const VERIFICATION_RESULT_CLASSES: Record<VerificationErrorCode, "service_fault" | "verification_outcome" | null> = {
+  INVALID_INPUT: "verification_outcome",
+  ACCESS_DENIED: "verification_outcome",
+  VERIFICATION_REJECTED: "verification_outcome",
+  PROVIDER_TIMEOUT: "service_fault",
+  PROVIDER_UNAVAILABLE: "service_fault",
+  PROVIDER_INVALID_RESPONSE: "service_fault",
+  CONFIGURATION_ERROR: "service_fault",
+  INTERNAL_ERROR: "service_fault",
+  CANCELLED: null,
+};
+
 export function verificationError(code: unknown, requestId?: string) {
   const safeCode: VerificationErrorCode = typeof code === "string" && Object.hasOwn(VERIFICATION_ERRORS, code)
     ? code as VerificationErrorCode : "INTERNAL_ERROR";
