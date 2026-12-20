@@ -57,6 +57,18 @@ jobs:
       - run: pnpm build:frontend
       - run: pnpm --filter frontend test:coverage
 
+  monitoring:
+    name: Monitoring (definitions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Dependency-free: checks that indicator, alert and dashboard definitions
+      # only reference metrics the code actually exports.
+      - run: node --test scripts/__tests__/monitoring.test.mjs
+
   backend:
     name: Backend (build)
     runs-on: ubuntu-latest

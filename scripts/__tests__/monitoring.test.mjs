@@ -1,0 +1,54 @@
+// Keeps monitoring definitions honest: they may only reference metrics and
+// routes that exist in the code. Dependency-free so CI can run it directly.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+const METRIC_SOURCES = [
+  "backend/src/lib/metrics.ts",
+  "frontend/lib/server/pipeline-observability.ts",
+];
+
+const exported = new Set(
+  METRIC_SOURCES.flatMap((path) => read(path).match(/\bsv_[a-z0-9_]+/g) ?? [])
+);
+
+/** Metric names referenced by a document, with histogram suffixes resolved. */
+function unknownMetrics(text) {
+  const names = text.match(/\bsv_[a-z0-9_]+/g) ?? [];
+  return [...new Set(names)].filter(
+    (name) => !exported.has(name) && !exported.has(name.replace(/_(bucket|sum|count)$/, ""))
+  );
+}
+
+test("service-level indicators define numerator, denominator, window, source and exclusions", () => {
+  const doc = read("docs/operations/service-level-indicators.md");
+  const sections = doc.split(/^### /m).filter((s) => s.startsWith("SLI-"));
+  assert.ok(sections.length >= 3, "expected several indicators");
+  for (const section of sections) {
+    const title = section.split("\n")[0];
+    for (const field of ["Numerator", "Denominator", "Window", "Data source", "Exclusions"]) {
+      assert.match(section, new RegExp(`\\*\\*${field}:\\*\\*`), `${title} is missing ${field}`);
+    }
+  }
+  assert.deepEqual(unknownMetrics(doc), []);
+});
+
+test("the public lookup selector matches the real lookup routes and no admin route", () => {
+  const doc = read("docs/operations/service-level-indicators.md");
+  const selector = new RegExp(`^(?:${/route=~"([^"]+)"/.exec(doc)[1]})$`);
+  const server = read("backend/src/server.ts");
+  // Route labels are "<METHOD> <pattern.source>".
+  const labels = [...server.matchAll(/method: "(\w+)",\s*pattern: \/(.+)\/,/g)].map(
+    ([, method, source]) => `${method} ${source}`
+  );
+  const matched = labels.filter((label) => selector.test(label));
+  assert.ok(matched.includes(String.raw`GET ^\/api\/verifications$`), matched.join(", "));
+  assert.ok(matched.some((label) => label.includes("certificates")));
+  assert.ok(
+    matched.every((label) => !label.includes("admin")),
+    matched.join(", ")
+  );
+});

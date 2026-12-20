@@ -61,6 +61,10 @@ The configured scenarios target at least 100 concurrent virtual users and record
 
 The generated report is intended to be shared with engineering review and can be uploaded as a CI artifact in a follow-up GitHub Actions workflow.
 
+## Production indicators
+
+Load tests measure synthetic traffic. Whether real users can complete verification is defined in [docs/operations/service-level-indicators.md](docs/operations/service-level-indicators.md), which excludes load-test traffic.
+
 ## Notes
 
 This is a starter performance suite designed for local validation and extension. It intentionally focuses on the most common public workflows and on measurable response-time metrics without requiring a full production deployment in this issue branch.

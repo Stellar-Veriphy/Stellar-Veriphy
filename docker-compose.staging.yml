@@ -120,6 +120,8 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
+      # The service-level indicators use a 28-day window.
+      - "--storage.tsdb.retention.time=35d"
     networks:
       - staging-network
     restart: unless-stopped
