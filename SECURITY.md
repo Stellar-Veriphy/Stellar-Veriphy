@@ -17,7 +17,6 @@ Operational guides: [dependency review](docs/security/dependency-review.md),
 [account recovery guidance](docs/security/account-recovery.md),
 [data classification guide](docs/security/data-classification.md) and
 [incident command checklist](docs/operations/incident-command-checklist.md).
-=======
 
 This document describes StellarVeriphy's vulnerability disclosure process, security scope, known risk areas, and how we handle security reports. For implementation-level security controls (rate limiting, input validation, key management, HTTP headers, smart contract audit procedures), see the detailed guides in [`docs/security/`](./docs/security/).
 
@@ -193,7 +192,6 @@ Reviewers should prefer the least-privilege option in every row: dedicated keys 
 The matrix is validated against the implementation by [`scripts/contract-surface.sh`](./scripts/contract-surface.sh) in CI; a CI failure means the documented roles no longer match the contract entrypoints and the matrix must be updated in the same change.
 
 ---
-=======
 
 ## 6. TEE and Oracle Trust Model
 
@@ -263,7 +261,6 @@ The following are documented, tracked risks that have been deliberately accepted
 | Smart contract audit process | Documented in [`docs/security/smart-contract-audit-runbook.md`](./docs/security/smart-contract-audit-runbook.md) |
 | Data classification (public / confidential / sensitive) and handling rules | Documented in [`docs/security/data-classification.md`](./docs/security/data-classification.md) |
 | Test-data privacy audit and automated secret-format scanning | `scripts/security/secret-scan.sh` (CI) — see [`docs/testing/test-data-privacy-audit.md`](./docs/testing/test-data-privacy-audit.md) |
-=======
 
 ---
 
@@ -387,14 +384,13 @@ Detailed security implementation guides are in [`docs/security/`](./docs/securit
 | [`docs/security/secret-rotation-rehearsal.md`](./docs/security/secret-rotation-rehearsal.md) | Secret rotation rehearsal — dual-credential overlap, revocation schedule, redacted rehearsal output, stale-credential detection |
 | [`docs/security/account-recovery.md`](./docs/security/account-recovery.md) | Phishing-resistant account recovery — strong verification, no support override, user warnings, audit logging |
 | [`docs/security/data-classification.md`](./docs/security/data-classification.md) | Data classification guide — public, confidential, and sensitive provenance data with concrete examples, storage and sharing rules, and alignment with retention practices |
+| [`docs/deployment/log-retention-and-access.md`](./docs/deployment/log-retention-and-access.md) | Operational log retention per environment, access and review expectations, and fields that must never be logged |
 | [`docs/testing/test-data-privacy-audit.md`](./docs/testing/test-data-privacy-audit.md) | Test-data privacy audit — synthetic/anonymized fixtures, log and screenshot review, and the automated secret-format check that blocks common secret patterns in CI |
 | [`docs/operations/incident-command-checklist.md`](./docs/operations/incident-command-checklist.md) | Incident command checklist — roles, required decisions, legal/security/engineering considerations, evidence preservation, recovery, and auditable incident record |
-=======
 
 Related documents:
 - [`contracts/IMPLEMENTATION.md`](./contracts/IMPLEMENTATION.md) — storage conventions, cross-contract call patterns, error enum stability rules
 - [`docs/security/data-classification.md`](./docs/security/data-classification.md) — classification of provenance data and the storage/sharing rules that follow from it
 - [`docs/testing/test-data-privacy-audit.md`](./docs/testing/test-data-privacy-audit.md) — privacy review of fixtures, screenshots, and logs, plus the automated secret-format check
-=======
 - [`DEPLOYMENT.md`](./DEPLOYMENT.md) — contract initialization order, admin key handling, rollback procedures
 - [`docs/adr/`](./docs/adr/) — architecture decision records including the TEE oracle trust model (ADR-0004)
