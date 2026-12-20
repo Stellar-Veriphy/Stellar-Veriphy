@@ -103,15 +103,15 @@ Open a new issue using the **Feature Request** template including:
 
 ## Development Setup
 
-Start with the [onboarding guide](docs/onboarding.md) for the shortest setup path and [common contributor tasks](docs/contributor-tasks.md) for testing, triage, and release validation. If a step fails, consult the [contributor troubleshooting index](docs/troubleshooting-index.md) for setup, test, build, and deployment fixes. Install only tools for the area you change: Git/editor for docs, Node.js 20+ and pnpm **10.18.2** for TypeScript, Rust/Stellar tools for contracts, and MongoDB for the backend. Freighter is needed for real wallet flows.
+Start with the [onboarding guide](docs/onboarding.md) for the shortest setup path and [common contributor tasks](docs/contributor-tasks.md) for testing, triage, and release validation. If a step fails, consult the [contributor troubleshooting index](docs/troubleshooting-index.md) for setup, test, build, and deployment fixes. Install only tools for the area you change: Git/editor for docs, Node.js 20 or 22 and pnpm **10.18.2** for TypeScript, Rust/Stellar tools for contracts, and MongoDB for the backend. Freighter is needed for real wallet flows.
 
 ### Prerequisites
 
-Choose the tools relevant to your contribution:
+Only the versions in the [supported runtime matrix](./DEVELOPMENT_WORKFLOW.md#supported-runtime-matrix) are tested. Choose the tools relevant to your contribution:
 
 | Tool                 | Required Version                           | Purpose                                           |
 | -------------------- | ------------------------------------------ | ------------------------------------------------- |
-| **Node.js**          | `>= 20.0.0`                                | Frontend and shared tooling                       |
+| **Node.js**          | `20.x` or `22.x`                              | Frontend and shared tooling                       |
 | **pnpm**             | `10.18.2`                                  | Workspace package manager (pinned at root)         |
 | **Rust**             | `stable` (`wasm32-unknown-unknown` target) | Soroban smart contracts                           |
 | **Stellar CLI**      | `latest`                                   | Contract compilation and deployment               |

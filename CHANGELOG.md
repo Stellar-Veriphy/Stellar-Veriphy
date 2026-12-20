@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conv
 - [Manifest schema release notes](docs/manifest-schema/releases.md) recording additions, changes, removals, and the v1-to-v2 upgrade path.
 - Changelog consistency check (`pnpm check:changelog`), run in CI (#1117).
 - [Local equivalents of the CI workflows](DEVELOPMENT_WORKFLOW.md#12-continuous-integration), checked against the workflow files (#1118).
+- [Supported runtime matrix](DEVELOPMENT_WORKFLOW.md#supported-runtime-matrix): Node.js 20 and 22 with pnpm 10.18.2; documentation no longer claims untested versions (#1119).
 
 ### In Progress
 - Manifest template library: template selector dropdown in `frontend/app/manifest/page.tsx`

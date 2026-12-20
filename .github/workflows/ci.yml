@@ -34,6 +34,8 @@ jobs:
       - run: node scripts/check-changelog.mjs
       - run: node --test scripts/__tests__/check-ci-docs.test.mjs
       - run: node scripts/check-ci-docs.mjs
+      - run: node --test scripts/__tests__/check-runtime-matrix.test.mjs
+      - run: node scripts/check-runtime-matrix.mjs
 
   frontend:
     name: Frontend (lint, build, test)

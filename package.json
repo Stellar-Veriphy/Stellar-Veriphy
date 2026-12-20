@@ -8,10 +8,11 @@
     "security:licenses": "node scripts/security/license-inventory.mjs",
     "validate:manifest-examples": "node scripts/validate-manifest-examples.mjs",
     "check:changelog": "node scripts/check-changelog.mjs",
-    "test:repo-checks": "node --test scripts/__tests__/check-changelog.test.mjs scripts/__tests__/check-ci-docs.test.mjs",
+    "test:repo-checks": "node --test scripts/__tests__/check-changelog.test.mjs scripts/__tests__/check-ci-docs.test.mjs scripts/__tests__/check-runtime-matrix.test.mjs",
     "check:ci-docs": "node scripts/check-ci-docs.mjs",
+    "check:runtime-matrix": "node scripts/check-runtime-matrix.mjs",
     "check:compatibility": "node scripts/check-compatibility.mjs",
-    "check:ci": "pnpm run check:changelog && pnpm run check:ci-docs && pnpm run validate:manifest-examples && pnpm run check:compatibility && pnpm run security:secrets && pnpm run security:licenses",
+    "check:ci": "pnpm run check:changelog && pnpm run check:ci-docs && pnpm run check:runtime-matrix && pnpm run validate:manifest-examples && pnpm run check:compatibility && pnpm run security:secrets && pnpm run security:licenses",
     "dev:frontend": "pnpm --filter frontend dev",
     "build:frontend": "pnpm --filter frontend build",
     "dev:backend": "pnpm --filter backend dev",
@@ -67,6 +68,10 @@
   ],
   "license": "MIT",
   "packageManager": "pnpm@10.18.2",
+  "engines": {
+    "node": "^20.0.0 || ^22.0.0",
+    "pnpm": "10.18.2"
+  },
   "lint-staged": {
     "frontend/**/*.{ts,tsx}": [
       "prettier --write",

@@ -9,7 +9,7 @@ Security: [Report a vulnerability](SECURITY.md#quick-reporting-summary) ·
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](https://github.com/Stellar-Veriphy/Stellar-Veriphy)
 [![pnpm](https://img.shields.io/badge/pnpm-10.18.2-blue.svg)](https://pnpm.io/)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-20%20%7C%2022-brightgreen.svg)](https://nodejs.org/)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org/)
 
 StellarVeriphy is a decentralized digital content verification and provenance platform built on the **Stellar blockchain**. It enables creators, developers, and platforms to generate immutable authenticity proofs for digital media directly on-chain using **Soroban smart contracts** — Stellar's native smart contract platform built on Rust/WASM.
@@ -212,12 +212,12 @@ See [docs/api](docs/api/README.md) for the implemented endpoints, [versioning](d
 
 ## ⚡ Getting Started
 
-New contributors: follow the [onboarding guide](docs/onboarding.md) and bookmark [common contributor tasks](docs/contributor-tasks.md) for tests, issue triage, and release validation. Documentation work needs Git and an editor; frontend work needs Node.js 20+ and pnpm **10.18.2**. Add Rust/Stellar tools for contracts and MongoDB for backend work; a wallet is needed only for wallet flows.
+New contributors: follow the [onboarding guide](docs/onboarding.md) and bookmark [common contributor tasks](docs/contributor-tasks.md) for tests, issue triage, and release validation. Documentation work needs Git and an editor; frontend work needs Node.js 20 or 22 and pnpm **10.18.2**. Add Rust/Stellar tools for contracts and MongoDB for backend work; a wallet is needed only for wallet flows.
 
 ### Prerequisites
 Choose the tools needed for your work; the complete project uses:
 
-- Node.js 20+
+- Node.js 20 or 22 ([supported runtime matrix](./DEVELOPMENT_WORKFLOW.md#supported-runtime-matrix))
 - Rust (latest stable) + Cargo
 - [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli)
 - pnpm 10.18.2 (pinned in the root package manifest)

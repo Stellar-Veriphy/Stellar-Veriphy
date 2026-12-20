@@ -33,9 +33,9 @@ Install the following tools before starting.
 
 | Tool | Minimum Version | Install |
 |---|---|---|
-| **Node.js** | `>= 20.0.0` | [nodejs.org](https://nodejs.org) |
+| **Node.js** | `20.x` or `22.x` | [nodejs.org](https://nodejs.org) |
 | **pnpm** | `10.18.2` (pinned) | Use the [onboarding instructions](docs/onboarding.md#environment-setup) |
-| **Rust** | `stable` | [rustup.rs](https://rustup.rs) |
+| **Rust** | current `stable` | [rustup.rs](https://rustup.rs) |
 | **Stellar CLI** | latest | `cargo install --locked stellar-cli --features opt` |
 | **Docker** | latest | [docker.com](https://www.docker.com) (optional, for containerised dev) |
 | **Freighter Wallet** | latest | Browser extension for Stellar wallet interactions |
@@ -49,13 +49,28 @@ rustup target add wasm32-unknown-unknown
 Verify everything is in place:
 
 ```bash
-node -v          # should print v20.x.x or higher
+node -v          # should print v20.x.x or v22.x.x
 pnpm -v          # should print 10.18.2
 rustc --version  # should print stable toolchain
 stellar --version
 ```
 
 If any of these commands fail or print an unexpected version, see the [troubleshooting guide](./docs/troubleshooting.md) for common setup and environment fixes.
+
+### Supported runtime matrix
+
+Only these versions are tested. Anything else may work but is not supported. `package.json` (`engines`, `packageManager`) is the source of truth and `pnpm check:runtime-matrix` keeps CI, `.nvmrc`, the Dockerfiles and the setup docs in step with it.
+
+| Runtime | Version | What CI runs on it |
+|---|---|---|
+| Node.js | 20.x (default, `.nvmrc`) | Lint, unit tests, frontend and backend builds, bundle budgets, visual regression |
+| Node.js | 22.x | Frontend and backend builds, security header tests, secret and licence scans, release packaging |
+| pnpm | 10.18.2 | Every Node.js job; no other version is tested |
+| Rust | current stable, `wasm32-unknown-unknown` | Contract format, Clippy, build and tests; no older toolchain is pinned |
+| Python | 3.12 | Dependency maintenance script only |
+| Operating system | Ubuntu (`ubuntu-latest`), x86-64 | All jobs |
+
+Not tested: any other Node.js major; other package managers (npm, Yarn); macOS and Windows; any particular Stellar CLI release. The event replay and provenance recovery tools need at least release 22.18, and no workflow exercises them. Node.js 20 reached upstream end of life in April 2026.
 
 ---
 
@@ -458,7 +473,7 @@ docker compose up app
 ```
 
 The multi-stage `Dockerfile` builds:
-1. **Stage 1** (`rust:1.75-slim`): Compiles all three contracts to `.wasm`.
+1. **Stage 1** (`rust:1-slim`): Compiles all three contracts to `.wasm`.
 2. **Stage 2** (`node:20-slim`): Installs pnpm, builds the Next.js frontend.
 3. **Stage 3** (`node:20-slim`): Production runtime using a non-root `appuser`, prod-only deps, port 3000.
 
@@ -497,6 +512,8 @@ node --test scripts/__tests__/check-changelog.test.mjs
 node scripts/check-changelog.mjs
 node --test scripts/__tests__/check-ci-docs.test.mjs
 node scripts/check-ci-docs.mjs
+node --test scripts/__tests__/check-runtime-matrix.test.mjs
+node scripts/check-runtime-matrix.mjs
 ```
 
 Frontend and backend:

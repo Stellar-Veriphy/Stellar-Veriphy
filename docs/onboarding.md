@@ -2,7 +2,7 @@
 
 This guide gets a new contributor from a fresh clone to a running local environment, and explains how day-to-day development, testing, and contribution works in this repository.
 
-Install only what your task needs: Git and an editor for documentation; **Node.js 20+ and pnpm 10.18.2** for frontend/shared TypeScript; **stable Rust/Cargo and Stellar CLI** for contracts; MongoDB for backend work. Freighter is needed for real wallet flows. Docker is optional; Bash scripts need WSL or Git Bash on Windows.
+Install only what your task needs: Git and an editor for documentation; **Node.js 20 or 22 and pnpm 10.18.2** for frontend/shared TypeScript; **stable Rust/Cargo and Stellar CLI** for contracts; MongoDB for backend work. Freighter is needed for real wallet flows. Docker is optional; Bash scripts need WSL or Git Bash on Windows.
 
 For recurring tasks, use [common contributor tasks](contributor-tasks.md). Automated tests, CI, and Husky/lint-staged configuration exist; select checks for the workspace you change.
 
@@ -34,7 +34,7 @@ Choose the relevant tools below; the table covers all supported work areas:
 
 | Tool                                                                                     | Version                                                 | Why                                                                                            |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Node.js](https://nodejs.org/)                                                           | 20+                                                     | Runs the Next.js frontend and shared TS packages                                               |
+| [Node.js](https://nodejs.org/)                                                           | 20, 22                                                    | Runs the Next.js frontend and shared TS packages                                               |
 | [pnpm](https://pnpm.io/installation)                                                     | 10.18.2 (pinned via `packageManager` in `package.json`) | Monorepo package manager — see [ADR-0003](adr/0003-pnpm-monorepo.md) for why pnpm specifically |
 | [Rust](https://rustup.rs/)                                                               | latest stable, plus the `wasm32-unknown-unknown` target | Builds the Soroban contracts                                                                   |
 | [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) | latest                                                  | Build/deploy/invoke Soroban contracts                                                          |
@@ -49,14 +49,14 @@ rustup target add wasm32-unknown-unknown
 Verify everything is on your `PATH`:
 
 ```bash
-node -v          # v20.x or newer
+node -v          # v20.x or v22.x
 pnpm -v           # 10.18.2
 cargo --version
 rustc --version
 stellar --version
 ```
 
-If `pnpm` isn't found, install it via corepack (bundled with Node 20+) rather than a global npm install, so the version stays pinned to what the repo expects:
+If `pnpm` isn't found, install it via corepack (bundled with Node.js) rather than a global npm install, so the version stays pinned to what the repo expects:
 
 ```bash
 corepack enable

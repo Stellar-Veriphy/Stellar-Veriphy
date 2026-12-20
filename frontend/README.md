@@ -4,8 +4,8 @@ This is the Next.js frontend for StellarVeriphy, a decentralized platform for di
 
 ## Prerequisites
 
-- Node.js 18+
-- pnpm (recommended package manager)
+- Node.js 20 or 22
+- pnpm 10.18.2
 
 ## Scripts
 
