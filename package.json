@@ -40,6 +40,8 @@
     "test": "pnpm -r --if-present run test",
     "test:e2e": "pnpm --filter frontend test:e2e",
     "test:deployment-config": "node --test scripts/__tests__/deployment-config.test.mjs",
+    "smoke:deps": "node scripts/dependency-smoke.mjs",
+    "test:ci-tools": "node --test scripts/__tests__/dependency-smoke.test.mjs",
     "test:coverage": "pnpm -r --if-present run test:coverage",
     "test:contracts:smoke": "bash scripts/contracts-smoke.sh",
     "test:mutation": "pnpm --filter @stellarveriphy/shared run test:mutation",
