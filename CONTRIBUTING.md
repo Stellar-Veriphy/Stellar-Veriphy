@@ -350,7 +350,7 @@ git checkout -b feature/364-loading-spinner
 
 ### 3. Pre-PR Checklist
 
-Before opening your pull request, verify:
+Run the [local equivalents of the CI workflows](./DEVELOPMENT_WORKFLOW.md#12-continuous-integration), including the platform limitations listed there. Then verify:
 
 - [ ] Code builds without errors (`pnpm build:frontend`, `pnpm build:contracts`)
 - [ ] Type checks pass without warnings

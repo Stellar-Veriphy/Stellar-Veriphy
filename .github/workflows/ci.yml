@@ -32,6 +32,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: node --test scripts/__tests__/check-changelog.test.mjs
       - run: node scripts/check-changelog.mjs
+      - run: node --test scripts/__tests__/check-ci-docs.test.mjs
+      - run: node scripts/check-ci-docs.mjs
 
   frontend:
     name: Frontend (lint, build, test)

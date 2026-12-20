@@ -132,7 +132,7 @@ Stellar-Veriphy/
 ├── scripts/
 │   └── deploy/        # blue-green-deploy.sh for production
 ├── .github/
-│   └── workflows/     # e2e.yml, contract-docs.yml CI pipelines
+│   └── workflows/     # CI pipelines (see section 12)
 └── .husky/            # pre-commit and pre-push git hooks
 ```
 
@@ -163,7 +163,7 @@ Stage and commit  ← pre-commit hook runs lint-staged automatically
 Push branch       ← pre-push hook runs full frontend build automatically
      │
      ▼
-Open Pull Request → CI runs (e2e tests, contract docs)
+Open Pull Request → CI runs (see section 12)
      │
      ▼
 Review → Merge into main
@@ -259,7 +259,7 @@ Tests use `soroban-sdk testutils` with `Env::default()` and `env.mock_all_auths(
 pnpm docs:contracts
 ```
 
-This runs `cargo doc --no-deps` for each contract. The output is assembled into a `site/` directory and deployed to GitHub Pages by the `contract-docs.yml` CI workflow on every push to `main` that touches contract source files.
+This runs `cargo doc --no-deps` for each contract. No CI workflow publishes the output.
 
 ### 6.4 Adding new contract functions
 
@@ -480,29 +480,111 @@ make ci-test          # CI-specific test run
 
 ## 12. Continuous Integration
 
-Two GitHub Actions workflows run on every push to `main` and on pull requests.
+Run these from the repository root before opening a pull request. They are the commands the workflows in `.github/workflows/` run; `pnpm check:ci-docs` fails when one is missing here.
 
-### 12.1 E2E tests (`e2e.yml`)
+Start every Node.js check from a frozen install:
 
-Triggers on: `pull_request`, `push` to `main`.
+```bash
+pnpm install --frozen-lockfile
+```
 
-Steps:
-1. Checkout → Setup pnpm 10.18.2 → Setup Node 20 (pnpm cache enabled).
-2. `pnpm install --frozen-lockfile`.
-3. Install Playwright Chromium browser and system dependencies.
-4. `pnpm --filter frontend build` (full production build).
-5. Run `e2e/home.spec.ts` against Chromium with `NEXT_PUBLIC_MOCK_WALLET=true`.
-6. Upload Playwright HTML report as an artifact (always, including on failure).
+### 12.1 CI (`ci.yml`, every pull request)
 
-### 12.2 Contract documentation (`contract-docs.yml`)
+Repository checks:
 
-Triggers on: push to `main` when `contracts/**`, `docs/api/**`, or `docs/INTEGRATION_GUIDE.md` change; manual dispatch.
+```bash
+node --test scripts/__tests__/check-changelog.test.mjs
+node scripts/check-changelog.mjs
+node --test scripts/__tests__/check-ci-docs.test.mjs
+node scripts/check-ci-docs.mjs
+```
 
-Steps:
-1. Setup Rust stable toolchain.
-2. Run `cargo doc --no-deps` for all three contracts.
-3. Assemble a `site/` directory with contract docs and integration guides.
-4. Deploy to GitHub Pages.
+Frontend and backend:
+
+```bash
+pnpm check:frontend
+pnpm build:frontend
+pnpm --filter frontend test:coverage
+pnpm build:backend
+```
+
+Contracts — run inside each of `contracts/oracle`, `contracts/provenance` and `contracts/registry`:
+
+```bash
+cargo fmt --check
+cargo clippy --target wasm32-unknown-unknown --release -- -D warnings
+cargo build --target wasm32-unknown-unknown --release
+cargo test --lib
+cargo test --lib event_compat
+```
+
+### 12.2 Frontend CI (`frontend-ci.yml`, changes under `frontend/`)
+
+```bash
+pnpm --filter frontend build
+pnpm --filter frontend bundle:check   # BUNDLE_BUDGET_MODE=warn reports without failing
+```
+
+### 12.3 Release assurance (`release-assurance.yml`, also called by Deploy Smoke Tests)
+
+CI uses Node.js 22 for this workflow.
+
+```bash
+node --test scripts/security/secret-scanner.test.mjs
+node scripts/check-test-secrets.mjs
+pnpm install --frozen-lockfile --ignore-scripts
+node scripts/security/license-inventory.mjs
+pnpm build:frontend
+PLAYWRIGHT_WEB_SERVER_COMMAND="pnpm start" pnpm --filter frontend exec playwright test e2e/security-headers.spec.ts --project=chromium
+```
+
+Deploy Smoke Tests then runs:
+
+```bash
+bash scripts/ci/smoke-test.sh   # append a URL to also probe a running deployment
+```
+
+### 12.4 Visual regression (`visual-regression.yml`, changes under `frontend/` or `packages/shared/`)
+
+```bash
+pnpm --filter frontend exec playwright install --with-deps chromium
+CI=true pnpm --filter frontend exec playwright test e2e/visual-regression.spec.ts e2e/record-verification.spec.ts --project=chromium
+```
+
+### 12.5 Dependency checks
+
+`dependency-maintenance.yml` (Python 3.12, queries package registries):
+
+```bash
+python scripts/security/dependency-maintenance.py
+```
+
+`dependency-security.yml` runs Trivy v0.58.2 through GitHub Actions. With that version of the [Trivy CLI](https://trivy.dev) installed, the closest equivalent is:
+
+```bash
+trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 .
+docker build --tag stellarveriphy:security .
+trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 stellarveriphy:security
+```
+
+CI additionally scans every literal image named in `docker-compose*.yml`.
+
+### 12.6 Platform limitations
+
+| Platform or tool | Limitation |
+|---|---|
+| Windows | Bash scripts (smoke tests, git hooks) need WSL or Git Bash. `NAME=value command` is Bash syntax; in PowerShell set `$env:NAME = "value"` first. |
+| macOS and Windows | `playwright install --with-deps` installs Linux system packages; drop `--with-deps`. Screenshot baselines are per operating system, so only Linux results match CI. |
+| Apple Silicon and other ARM | Docker builds ARM images by default; add `--platform linux/amd64` to match the GitHub runners. |
+| Contracts | CI installs the current stable Rust, so a newer toolchain than yours can report new Clippy warnings. Run `rustup update stable` first. |
+| Smoke tests | The Compose check is skipped when Docker is not installed. |
+
+### 12.7 Checks that only run on GitHub
+
+- Staging sign-off (`staging-signoff.yml`) is dispatched by a maintainer against a deployed URL.
+- Release provenance (`release-provenance.yml`) signs attestations with the GitHub OIDC token.
+- The asset rights reminder (`asset-rights-review.yml`) only writes a review note.
+- Build caches are not reproduced locally.
 
 ---
 
