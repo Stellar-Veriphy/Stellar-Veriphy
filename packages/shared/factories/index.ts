@@ -3,6 +3,7 @@ import type {
   CertificateDetails,
   ContentManifest,
   ProvenanceCert,
+  UploadRecord,
   VerificationJob,
   VerificationStatus,
 } from "../types";
@@ -95,28 +96,60 @@ export const provenanceCertFactory: Factory<ProvenanceCert, CertificateOptions> 
 export const certificateDetailsFactory: Factory<CertificateDetails, CertificateOptions> =
   createFactory(buildCertificate);
 
-interface VerificationJobOptions {
-  /** Derive contentHash/manifestHash from this manifest instead of a fresh random one. */
+interface ManifestBackedOptions {
+  /** Derive content/manifest fields from this manifest instead of a fresh random one. */
   manifest?: ContentManifest;
 }
 
-export const verificationJobFactory: Factory<VerificationJob, VerificationJobOptions> =
-  createFactory<VerificationJob, VerificationJobOptions>((overrides, options) => {
-    const manifest = options?.manifest ?? contentManifestFactory();
-    return {
-      jobId: faker.string.uuid(),
-      status: "pending",
-      contentHash: manifest.contentHash,
-      manifestHash: buildManifestHash(manifest),
-      ...overrides,
-    };
-  });
+/**
+ * Builds an API-shaped verification job (`VerificationJob` /
+ * `VerificationJobView` minus the queue fields). Terminal statuses should be
+ * paired with their documented payload via overrides, e.g.
+ * `verificationJobFactory({ status: "certified", result: { manifestHash } })`
+ * or `verificationJobFactory({ status: "failed", failure, error })` — see
+ * `docs/api/verification-results.md`.
+ */
+export const verificationJobFactory: Factory<VerificationJob, ManifestBackedOptions> =
+  createFactory<VerificationJob, ManifestBackedOptions>((overrides, _options) => ({
+    id: faker.string.uuid(),
+    uploadId: faker.string.uuid(),
+    status: "pending",
+    createdAt: faker.date.recent().toISOString(),
+    ...overrides,
+  }));
+
+/**
+ * Builds an upload record whose hashes and manifest are derived from a linked
+ * manifest, so contract fixtures stay internally consistent.
+ */
+export const uploadRecordFactory: Factory<UploadRecord, ManifestBackedOptions> = createFactory<
+  UploadRecord,
+  ManifestBackedOptions
+>((overrides, options) => {
+  const manifest = options?.manifest ?? contentManifestFactory();
+  return {
+    id: faker.string.uuid(),
+    createdAt: faker.date.recent().toISOString(),
+    manifestHash: buildManifestHash(manifest),
+    fileName: manifest.media?.fileName ?? faker.system.commonFileName(),
+    mimeType: manifest.media?.fileType ?? faker.helpers.arrayElement(FILE_TYPE_OPTIONS),
+    fileSize: manifest.media?.fileSizeBytes ?? faker.number.int({ min: 1_024, max: 50_000_000 }),
+    contentHash: manifest.contentHash,
+    creator: manifest.creator,
+    title: faker.commerce.productName(),
+    description: faker.lorem.sentence(),
+    tags: faker.helpers.arrayElements(["photo", "document", "video", "audio"], { min: 0, max: 3 }),
+    manifest,
+    ...overrides,
+  };
+});
 
 const VERIFICATION_STATUSES: VerificationStatus[] = [
   "pending",
   "processing",
   "certified",
   "failed",
+  "cancelled",
 ];
 
 export function verificationStatusFactory(): VerificationStatus {

@@ -12,13 +12,13 @@ This document explains how application state, context, and data fetching are org
 
 ## State Layers at a Glance
 
-| Layer | Location | Purpose | Examples |
-| --- | --- | --- | --- |
-| TanStack Query client | `frontend/lib/queryClient.tsx`, `config/cache` | Fetch, cache, and synchronize server data | Query client setup, default cache/stale times |
-| Zustand stores | `frontend/store/` | Global client-side state shared across features | `usePreferencesStore`, `useWalletStore` |
-| React context providers | `frontend/context/` | App-wide concerns injected through the tree | Auth/session, theme, notifications |
-| Custom hooks | `frontend/hooks/` | Encapsulate reusable stateful logic and compose the layers above | Data hooks, wallet hooks, preference hooks |
-| Local component state | Component files | Ephemeral UI state that doesn't need to be shared | Form inputs, open/closed toggles |
+| Layer                   | Location                                       | Purpose                                                          | Examples                                      |
+| ----------------------- | ---------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------- |
+| TanStack Query client   | `frontend/lib/queryClient.tsx`, `config/cache` | Fetch, cache, and synchronize server data                        | Query client setup, default cache/stale times |
+| Zustand stores          | `frontend/store/`                              | Global client-side state shared across features                  | `usePreferencesStore`, `useWalletStore`       |
+| React context providers | `frontend/context/`                            | App-wide concerns injected through the tree                      | Auth/session, theme, notifications            |
+| Custom hooks            | `frontend/hooks/`                              | Encapsulate reusable stateful logic and compose the layers above | Data hooks, wallet hooks, preference hooks    |
+| Local component state   | Component files                                | Ephemeral UI state that doesn't need to be shared                | Form inputs, open/closed toggles              |
 
 ## Responsibilities and Boundaries
 
@@ -88,3 +88,29 @@ Use this decision guide when adding a feature:
 
 - [Frontend README](../frontend/README.md)
 - [Docs index](./README.md)
+
+## Session-end cache clearing (frontend/context, frontend/store)
+
+When an account session ends — explicit sign-out, expiry, revocation, or a
+cross-tab storage event — user-specific cached state must not remain visible to
+the next viewer of the browser. The same rule applies to direct account
+switching (sign out of one subject and into another without a full reload).
+
+The single transition point is `adopt()` in
+`frontend/context/AuthSessionContext.tsx`. It compares the session subject it
+held (`subjectRef`) with the incoming one and calls the sweep helpers in
+`frontend/lib/session-state.ts`:
+
+| Boundary                                        | Behaviour on session end / account switch                                                                                                                                                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React Query cache (`config/cache.ts` singleton) | `queryClient.clear()` drops every cached query and mutation, including account-scoped dashboards, creator listings and job views.                                                                                                                                               |
+| Verification service caches                     | `services/verificationCache.ts` flushes public verification lookups and creator listings, and stops status polling loops (`verificationStatusService.unwatchAll()`) so requests for the previous account's jobs cease.                                                          |
+| Wizard draft store                              | `useWizardStore.reset()` clears the in-progress verification draft (file metadata, hashes, manifest, SPV result).                                                                                                                                                               |
+| Persisted drafts & cache storage                | localStorage keys prefixed `stellar-veriphy:certificate-upload-draft:` and `cache:` plus the wizard's sessionStorage entry are removed; unrelated keys are preserved.                                                                                                           |
+| Preferences store                               | Device-level preferences (theme, language) are kept across sign-out, but isolated per account: switching directly to another subject rebinds `boundSubject` in `usePreferencesStore` and resets the values, so toggles such as email notifications never carry across accounts. |
+| Wallet connection (`sv_wallet_*`)               | Deliberately device-scoped and untouched: it describes the browser's wallet, not the signed-in account; disconnecting remains an explicit user action.                                                                                                                          |
+
+`frontend/lib/__tests__/sessionState.test.ts` covers these boundaries: the
+sweep clears the query cache and verification caches, resets the wizard store,
+removes exactly the session-scoped storage keys while preserving unrelated
+ones, and rebinds/resets preferences only on a genuine subject change.

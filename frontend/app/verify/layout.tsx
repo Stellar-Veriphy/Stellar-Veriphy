@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
+
 import Breadcrumbs from "@/components/ui/Breadcrumbs";
+import { routeMetadataFor } from "@/config/routes";
 import { SkipLinks } from "@/utils/accessibility";
 
-const TITLE = "Verify Content";
-const DESCRIPTION =
-  "Upload media and cryptographically verify its authenticity and provenance on the Stellar blockchain.";
+/**
+ * Route metadata resolves from the documented source of truth in
+ * `frontend/config/routes.ts` so the browser-history title for /verify cannot
+ * drift from the route registry (see docs/route-metadata.md).
+ */
+const { title: TITLE, description: DESCRIPTION } = routeMetadataFor("/verify");
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -16,7 +21,6 @@ export const metadata: Metadata = {
 export default function VerifyLayout({ children }: { children: React.ReactNode }) {
   return (
     <div dir="rtl">
-    <>
       <SkipLinks
         links={[
           { href: "#verification-main", label: "Skip to verification content" },

@@ -16,6 +16,10 @@ import { expect, test } from "@playwright/test";
 const VALID_VERIFICATION_ID = "valid-verification-123";
 const INVALID_VERIFICATION_ID = "invalid-id-999";
 const EXPIRED_VERIFICATION_ID = "expired-verification-456";
+// Synthetic fixtures modelling API lookup outcomes: a record that exists but
+// is restricted, and one whose details are temporarily unavailable.
+const INACCESSIBLE_RECORD_ID = "1049100";
+const UNAVAILABLE_RECORD_ID = "1049101";
 
 const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 
@@ -26,11 +30,15 @@ test.describe("Public verification links", () => {
       await page.waitForLoadState("networkidle");
 
       // Should display verification content
-      const content = page.locator("main, [role='main'], [data-testid='verification-content']").first();
+      const content = page
+        .locator("main, [role='main'], [data-testid='verification-content']")
+        .first();
       await expect(content).toBeVisible({ timeout: 15_000 });
 
       // Should display evidence elements (hash, timestamp, status)
-      await expect(page.locator("text=/verification|verified|certificate/i").first()).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator("text=/verification|verified|certificate/i").first()).toBeVisible({
+        timeout: 10_000,
+      });
 
       // Should NOT expose sensitive data
       const pageText = await page.textContent("body");
@@ -44,7 +52,9 @@ test.describe("Public verification links", () => {
       await page.waitForLoadState("networkidle");
 
       // Should show success/verified status
-      const statusElement = page.locator('[data-testid="verification-status'], text=/Verified|Valid/i').first();
+      const statusElement = page
+        .locator('[data-testid="verification-status"], text=/Verified|Valid/i')
+        .first();
       await expect(statusElement).toBeVisible({ timeout: 10_000 });
     });
   });
@@ -55,9 +65,9 @@ test.describe("Public verification links", () => {
       await page.waitForLoadState("networkidle");
 
       // Should display error message
-      const errorMessage = page.locator(
-        "text=/not found|does not exist|invalid|Verification.*not found/i"
-      ).first();
+      const errorMessage = page
+        .locator("text=/not found|does not exist|invalid|Verification.*not found/i")
+        .first();
       await expect(errorMessage).toBeVisible({ timeout: 10_000 });
     });
 
@@ -85,17 +95,71 @@ test.describe("Public verification links", () => {
       await page.waitForLoadState("networkidle");
 
       // Should display expiry message
-      const expiryMessage = page.locator(
-        "text=/expired|no longer valid|Verification.*expired/i"
-      ).first();
+      const expiryMessage = page
+        .locator("text=/expired|no longer valid|Verification.*expired/i")
+        .first();
 
       // May show either expiry message or not found
       const isExpiry = await expiryMessage.isVisible({ timeout: 5_000 }).catch(() => false);
-      const notFound = await page.locator("text=/not found|does not exist/i").first()
+      const notFound = await page
+        .locator("text=/not found|does not exist/i")
+        .first()
         .isVisible({ timeout: 5_000 })
         .catch(() => false);
 
       expect(isExpiry || notFound).toBe(true);
+    });
+  });
+
+  test.describe("record availability states", () => {
+    test("inaccessible records show private-record messaging without exposing details", async ({
+      page,
+    }) => {
+      await page.goto(`${BASE_URL}/v/${INACCESSIBLE_RECORD_ID}`);
+      await page.waitForLoadState("networkidle");
+
+      await expect(page.getByTestId("asset-record-state")).toHaveAttribute(
+        "data-state",
+        "inaccessible"
+      );
+      await expect(page.locator("text=/private|restricted|authorized/i").first()).toBeVisible({
+        timeout: 10_000,
+      });
+
+      const pageText = await page.textContent("body");
+      // No creator addresses, hashes or attestation material may render.
+      expect(pageText).not.toMatch(/G[A-Z2-7]{50,}/);
+      expect(pageText).not.toMatch(/sha256:/i);
+      expect(pageText).not.toMatch(/attestation/i);
+    });
+
+    test("unavailable records offer a retry recovery path", async ({ page }) => {
+      await page.goto(`${BASE_URL}/v/${UNAVAILABLE_RECORD_ID}`);
+      await page.waitForLoadState("networkidle");
+
+      await expect(page.getByTestId("asset-record-state")).toHaveAttribute(
+        "data-state",
+        "unavailable"
+      );
+      await expect(page.locator("text=/temporarily unavailable/i").first()).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
+    });
+
+    test("certificate route distinguishes restricted records from missing ones", async ({
+      page,
+    }) => {
+      await page.goto(`${BASE_URL}/certificates/${INACCESSIBLE_RECORD_ID}`);
+      await page.waitForLoadState("networkidle");
+
+      await expect(page.getByTestId("asset-record-state")).toHaveAttribute(
+        "data-state",
+        "inaccessible"
+      );
+      await expect(page.locator("text=/private|restricted/i").first()).toBeVisible({
+        timeout: 10_000,
+      });
     });
   });
 
@@ -132,7 +196,9 @@ test.describe("verification link edge cases", () => {
     await page.waitForLoadState("networkidle");
 
     // Should not execute injected script and should show error
-    const errorOrContent = page.locator("main, [role='main'], text=/not found|invalid|error/i").first();
+    const errorOrContent = page
+      .locator("main, [role='main'], text=/not found|invalid|error/i")
+      .first();
     await expect(errorOrContent).toBeVisible({ timeout: 10_000 });
   });
 

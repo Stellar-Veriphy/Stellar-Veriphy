@@ -19,3 +19,4 @@ export * from "./app";
 export * from "./cache";
 export * from "./environment";
 export * from "./network";
+export * from "./routes";

@@ -18,11 +18,24 @@
  * SESSION_REFRESH_SUPERSEDED and this tab adopts the newer tokens it stored.
  */
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ApiClientError, apiRequest } from "@/lib/api/client";
+// Session-end sweep for user-scoped cached state (queries, verification
+// caches, wizard draft, persisted drafts) and account-switch isolation.
+import { clearUserScopedSessionState, isolateSessionStateForSubject } from "@/lib/session-state";
 
-export type AuthSessionStatus = "signed_out" | "authenticating" | "active" | "refreshing" | "expired" | "revoked" | "error";
+export type AuthSessionStatus =
+  "signed_out" | "authenticating" | "active" | "refreshing" | "expired" | "revoked" | "error";
 
 export interface AuthSessionInfo {
   sessionId: string;
@@ -67,8 +80,10 @@ export interface AuthSessionValue {
 // Must match the cookie/storage contract in lib/server/auth.ts so middleware and the client agree.
 const STORAGE_KEY = "sv_auth_session";
 const SUPERSEDED_SETTLE_MS = 300;
-const PERSISTENCE_ERROR_MESSAGE = "Your session could not be saved in this browser. You may be signed out after a reload.";
-const CORRUPT_SESSION_MESSAGE = "Your saved session could not be read and was cleared. Please sign in again.";
+const PERSISTENCE_ERROR_MESSAGE =
+  "Your session could not be saved in this browser. You may be signed out after a reload.";
+const CORRUPT_SESSION_MESSAGE =
+  "Your saved session could not be read and was cleared. Please sign in again.";
 
 // Pure transition rules for a failed refresh, exported so they can be unit tested.
 export function statusAfterRefreshError(error: unknown): AuthSessionStatus {
@@ -146,7 +161,8 @@ const AuthSessionContext = createContext<AuthSessionValue | null>(null);
 export function AuthSessionProvider({ children }: { children: ReactNode }) {
   // Read the persisted session synchronously so the first render already reflects it (no flicker/reset).
   const initial = useMemo(() => readStored(), []);
-  const initialValid = !!initial.session && Date.parse(initial.session.session.refreshExpiresAt) > Date.now();
+  const initialValid =
+    !!initial.session && Date.parse(initial.session.session.refreshExpiresAt) > Date.now();
 
   const [status, setStatus] = useState<AuthSessionStatus>(() => {
     if (initialValid) return "active";
@@ -156,11 +172,30 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<ApiClientError | null>(null);
   const [persistenceError, setPersistenceError] = useState<string | null>(initial.error);
   const tokens = useRef<IssuedSession | null>(initialValid ? initial.session : null);
-  const [session, setSession] = useState<AuthSessionInfo | null>(initialValid ? initial.session!.session : null);
+  // Subject of the session currently reflected in cached state. adopt()
+  // compares it against the incoming session to detect sign-out (subject →
+  // null) and account switching (subject → different subject).
+  const subjectRef = useRef<string | null>(initialValid ? initial.session!.session.subject : null);
+  const [session, setSession] = useState<AuthSessionInfo | null>(
+    initialValid ? initial.session!.session : null
+  );
   const [hydrated, setHydrated] = useState(false);
   const inflight = useRef<Promise<void> | null>(null);
 
   const adopt = useCallback((issued: IssuedSession | null, persist = true) => {
+    const previousSubject = subjectRef.current;
+    const nextSubject = issued?.session.subject ?? null;
+    if (nextSubject === null && previousSubject !== null) {
+      // Session ended: clear user-scoped cached state so nothing from the
+      // previous account (dashboards, verification lookups, wizard drafts)
+      // renders for the next viewer of this browser.
+      clearUserScopedSessionState();
+    } else {
+      // Direct account switch: sweep caches and isolate per-account state.
+      isolateSessionStateForSubject(nextSubject, previousSubject);
+    }
+    subjectRef.current = nextSubject;
+
     tokens.current = issued;
     setSession(issued?.session ?? null);
     if (persist) setPersistenceError(writeStored(issued));
@@ -172,7 +207,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
       setError(err);
       setStatus(next);
     },
-    [adopt],
+    [adopt]
   );
 
   useEffect(() => {
@@ -277,7 +312,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [adopt],
+    [adopt]
   );
 
   const logout = useCallback(async () => {
@@ -305,8 +340,33 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
   const role = isAuthenticated ? (session?.role ?? null) : null;
 
   const value = useMemo<AuthSessionValue>(
-    () => ({ status, session, error, role, isAuthenticated, isAdmin: role === "admin", hydrated, persistenceError, login, logout, refresh, getAccessToken }),
-    [status, session, error, role, isAuthenticated, hydrated, persistenceError, login, logout, refresh, getAccessToken],
+    () => ({
+      status,
+      session,
+      error,
+      role,
+      isAuthenticated,
+      isAdmin: role === "admin",
+      hydrated,
+      persistenceError,
+      login,
+      logout,
+      refresh,
+      getAccessToken,
+    }),
+    [
+      status,
+      session,
+      error,
+      role,
+      isAuthenticated,
+      hydrated,
+      persistenceError,
+      login,
+      logout,
+      refresh,
+      getAccessToken,
+    ]
   );
 
   return <AuthSessionContext.Provider value={value}>{children}</AuthSessionContext.Provider>;

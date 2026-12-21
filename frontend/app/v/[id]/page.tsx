@@ -3,20 +3,22 @@ import type { ProvenanceEventType, VerificationRecord } from "@stellarveriphy/sh
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { type AssetDetailTabItem,AssetDetailTabs } from "@/components/AssetDetailTabs";
+import { AssetRecordStatePanel } from "@/components/AssetRecordStatePanel";
 import { OwnershipTransferPanel } from "@/components/certificates/OwnershipTransferPanel";
+import ConfidenceExplanation from "@/components/ConfidenceExplanation";
+import ConfidenceScore from "@/components/ConfidenceScore";
 import { CopyButton } from "@/components/CopyButton";
 import StatusBadge from "@/components/StatusBadge";
 import Breadcrumbs from "@/components/ui/Breadcrumbs";
+import { ExpandableText } from "@/components/ui/ExpandableText";
 import { VerificationResultSummary } from "@/components/verification/VerificationResultSummary";
-import { getRecord, SAMPLE_RECORDS } from "@/lib/sample-records";
+import { type AssetRecordBlockedState,assetRecordStateMetadata } from "@/lib/asset-record-state";
+import { lookupRecord } from "@/lib/sample-records";
 import { parseVerificationUrlContext } from "@/lib/shareableUrl";
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
-
-function findRecord(id: string): VerificationRecord | undefined {
-  return getRecord(id) ?? SAMPLE_RECORDS.find((r) => r.manifest.contentHash.includes(id));
-}
 
 function describeStatus(status: string): string {
   return status.replace(/_/g, " ");
@@ -30,7 +32,10 @@ function describeStatus(status: string): string {
  *   hash or attestation data.
  * - Auditor views (authenticated mode) carry more detail, so their previews are
  *   generic and the page is kept out of search indexes.
- * - Unknown identifiers are not echoed back into metadata.
+ * - Blocked lookup outcomes (missing / inaccessible / unavailable records) use
+ *   the static state copy in `lib/asset-record-state.ts`: meaningful titles,
+ *   privacy-safe descriptions, never indexed, and no identifier echo for
+ *   restricted records.
  */
 export async function generateMetadata({
   params,
@@ -42,39 +47,41 @@ export async function generateMetadata({
   const { id } = await params;
   const sParams = await searchParams;
   const context = parseVerificationUrlContext(sParams);
-  const record = findRecord(id);
+  const outcome = lookupRecord(id);
 
-  if (!record) {
+  if (outcome.state !== "available") {
+    const state = outcome.state satisfies AssetRecordBlockedState;
+    const stateMetadata = assetRecordStateMetadata(state);
     return {
-      title: "Verification Record Not Found · StellarVeriphy",
-      description:
-        "No verification record matches this link. Check the identifier or verify a file on StellarVeriphy.",
-      robots: { index: false, follow: false },
+      title: stateMetadata.title,
+      description: stateMetadata.description,
+      robots: stateMetadata.robots,
     };
   }
 
+  const record: VerificationRecord = outcome.record;
+
   if (context.isAuthenticatedMode) {
-    const title = "[Auditor View] Verification record · StellarVeriphy";
-    const description =
-      "Authenticated verification record on StellarVeriphy. Sign in with an authorized role to view details.";
     return {
-      title,
-      description,
+      title: "[Auditor View] Verification record",
+      description:
+        "Authenticated verification record on StellarVeriphy. Sign in with an authorized role to view details.",
       robots: { index: false, follow: false },
-      openGraph: { title, description, siteName: "StellarVeriphy", type: "website" },
-      twitter: { card: "summary", title, description },
     };
   }
 
   const statusLabel = describeStatus(String(record.status));
-  const title = `[Public Verification] ${record.title} (${statusLabel}) · StellarVeriphy`;
-  const description = `Provenance verification for "${record.title}": status ${statusLabel}. Cryptographic proof published on StellarVeriphy.`;
   return {
-    title,
-    description,
+    title: `${record.title} · ${statusLabel}`,
+    description: `Provenance verification for "${record.title}": status ${statusLabel}. Cryptographic proof published on StellarVeriphy.`,
     robots: { index: true, follow: true },
-    openGraph: { title, description, siteName: "StellarVeriphy", type: "website" },
-    twitter: { card: "summary", title, description },
+    openGraph: {
+      title: `${record.title} · ${statusLabel}`,
+      description: `Provenance verification for "${record.title}" on StellarVeriphy.`,
+      siteName: "StellarVeriphy",
+      type: "website",
+    },
+    twitter: { card: "summary" },
   };
 }
 
@@ -159,43 +166,21 @@ export default async function ShareableVerificationPage({
   const sParams = await searchParams;
   const { role, isAuthenticatedMode } = parseVerificationUrlContext(sParams);
 
-  // Lookup record by ID or partial content hash
-  const record: VerificationRecord | undefined = findRecord(id);
+  // Resolve the record by ID or partial content hash. Blocked outcomes
+  // (missing / inaccessible / unavailable) render state messaging only.
+  const outcome = lookupRecord(id);
 
-  // Fallback view when record is not found
-  if (!record) {
+  if (outcome.state !== "available") {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-2xl text-amber-600 dark:bg-amber-950/50">
-            🔍
-          </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight dark:text-white">
-            Verification Record Not Found
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-gray-400">
-            No verification record or certificate matches identifier &ldquo;
-            <span className="font-mono text-indigo-600 dark:text-indigo-400">{id}</span>&rdquo;.
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link
-              href="/verify"
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
-            >
-              Verify by File / Hash
-            </Link>
-            <Link
-              href="/explore"
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-gray-700 dark:text-gray-300"
-            >
-              Browse Verified Content
-            </Link>
-          </div>
-        </div>
-      </main>
+      <AssetRecordStatePanel
+        state={outcome.state}
+        retryHref={`/v/${encodeURIComponent(id)}`}
+        identifier={id}
+      />
     );
   }
 
+  const record: VerificationRecord = outcome.record;
   const { manifest, cert, evidence, timeline } = record;
   const confidence = computeConfidence(record);
 
@@ -403,67 +388,10 @@ export default async function ShareableVerificationPage({
         />
       </div>
 
-      {/* Grid */}
+      {/* Grid: tabbed record detail plus supporting provenance sidebar */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          <Section title="Verification evidence" emphasis>
-            <dl className="divide-y divide-indigo-100 dark:divide-indigo-900/60">
-              {cert ? (
-                <>
-                  <Field label="Certificate ID" mono>
-                    {cert.id}
-                  </Field>
-                  <Field label="Minted Date">{formatDate(cert.timestamp)}</Field>
-                  <Field label="Storage Ref" mono>
-                    {cert.storageRef}
-                  </Field>
-                </>
-              ) : (
-                <div className="py-2 text-amber-600">Pending on-chain minting</div>
-              )}
-              {evidence && (
-                <>
-                  <Field label="Attestation Enclave">{evidence.enclave}</Field>
-                  <Field label="Attestation Hash" mono>
-                    {evidence.attestationHash}
-                  </Field>
-                </>
-              )}
-            </dl>
-          </Section>
-
-          {/* Timeline */}
-          <Section title="Verification History & Timeline">
-            {timeline.length > 0 ? (
-              <ol className="relative border-l border-slate-200 pl-4 space-y-4 dark:border-gray-800">
-                {timeline.map((evt, idx) => (
-                  <li key={idx} className="relative">
-                    <div className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-indigo-600 ring-4 ring-white dark:ring-gray-900" />
-                    <div className="text-xs text-slate-500">{formatDate(evt.timestamp)}</div>
-                    <div className="text-sm font-semibold dark:text-white">
-                      {EVENT_LABELS[evt.type] ?? evt.type}
-                    </div>
-                    {evt.detail && (
-                      <div className="text-xs text-slate-600 dark:text-gray-400 mt-0.5">
-                        {evt.detail}
-                      </div>
-                    )}
-                    {evt.txHash && (
-                      <div className="text-xs font-mono text-slate-400 mt-0.5 break-all">
-                        Tx: {evt.txHash}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-sm text-slate-500 dark:text-gray-400">
-                {record.status === "pending"
-                  ? "Review updates will appear here after the independent verification service starts."
-                  : "No review history is available yet."}
-              </p>
-            )}
-          </Section>
+          <AssetDetailTabs tabs={tabs} />
         </div>
 
         {/* Supporting details */}
