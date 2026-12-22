@@ -80,6 +80,8 @@ STELLAR_SECRET_KEY=your_testnet_secret
 
 ## Deployment Process
 
+Before production promotion, complete the [staging-to-production checklist](docs/operations/promotion-checklist.md), which distinguishes staging validation from production configuration, approval, and health checks. After any rollback, follow [rollback verification](docs/operations/rollback-checklist.md#3-verify-after-rollback); resetting staging data is not evidence that production data can be rolled back safely.
+
 ### Automated Deployment
 
 Deployments are triggered automatically when code is pushed to `main`:

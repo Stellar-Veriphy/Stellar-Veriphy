@@ -131,6 +131,8 @@ See [verification lifecycle operations](docs/operations/verification-lifecycle.m
 
 ## Promotion gates
 
+Use the [staging-to-production promotion checklist](docs/operations/promotion-checklist.md) for environment-specific configuration, health, and rollback readiness checks. After rollback, complete the [verification steps and data compatibility checks](docs/operations/rollback-checklist.md#3-verify-after-rollback) before declaring recovery.
+
 Before promoting a build from staging to production, both of the following gates must pass. They are enforced by the deployment workflow in `.github/workflows` and are documented in detail in [docs/deployment.md](docs/deployment.md).
 
 ### Staging smoke test sign-off

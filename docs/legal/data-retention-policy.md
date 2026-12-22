@@ -2,6 +2,8 @@
 
 Companion to [`privacy-policy.md`](privacy-policy.md). States how long each category of data StellarVeriphy touches is retained, and why.
 
+Use the [data classification reference](../security/data-classification.md#product-data-reference) to classify public, user-provided, and operational information and determine access and sharing expectations. Classification does not replace the store-specific retention rules below or the [backend retention](../operations/data-retention.md) and [operational log](../deployment/log-retention-and-access.md) policies.
+
 ## Local browser data (client-side, `localStorage`)
 
 | Data                                                                                         | Retention                                                              | Enforced by                                                                                                                             |

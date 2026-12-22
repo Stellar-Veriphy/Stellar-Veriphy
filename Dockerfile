@@ -77,6 +77,13 @@ RUN pnpm build:frontend
 # ============================================================================
 FROM node:20-slim as runtime
 
+# Public release metadata only; never pass credentials through build arguments.
+ARG VCS_REF=unknown
+ARG VERSION=development
+LABEL org.opencontainers.image.source="https://github.com/Stellar-Veriphy/Stellar-Veriphy" \
+    org.opencontainers.image.revision="${VCS_REF}" \
+    org.opencontainers.image.version="${VERSION}"
+
 # Install pnpm
 RUN npm install -g pnpm@10.18.2
 
