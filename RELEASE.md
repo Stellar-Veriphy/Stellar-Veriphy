@@ -119,6 +119,24 @@ the **Release gate** status check.
 
 ## Release Notes
 
+Before moving a tested candidate to production, complete the [staging-to-production promotion checklist](docs/operations/promotion-checklist.md). Attach the completed record to the release, including environment configuration differences and rollback readiness.
+
+## Container image metadata
+
+The final `Dockerfile` runtime image carries these public OCI labels:
+
+| Label | Value |
+| --- | --- |
+| `org.opencontainers.image.source` | Canonical repository URL |
+| `org.opencontainers.image.revision` | `VCS_REF`: full source commit SHA |
+| `org.opencontainers.image.version` | `VERSION`: release tag/version, or a unique candidate identifier |
+
+Release image builders must pass `--build-arg VCS_REF=<full-commit-sha> --build-arg VERSION=<release-tag>` to the Docker build. Local builds default to `unknown` and `development`; these defaults are not acceptable promotion evidence. No automatic release metadata injection is implied by these defaults.
+
+Operators can read labels without starting the image using `docker image inspect <image@sha256:digest> --format '{{json .Config.Labels}}'`. Compare the revision and version with the approved release and record the immutable digest as well; labels provide traceability, not proof of authenticity. Follow the release assurance procedure below for artifact verification. Only public identifiers belong in labels or build arguments: never pass tokens, credentials, connection strings, or environment dumps. The same image may move between environments, so the deployment record identifies its environment.
+
+## Release artifact evidence
+
 Supported releases must pass the [release assurance and artifact verification
 procedure](docs/security/release-assurance.md). The release provenance workflow
 attaches application build archives, source revision, SHA-256 checksums, an

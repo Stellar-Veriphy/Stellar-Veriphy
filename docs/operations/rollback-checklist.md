@@ -43,6 +43,8 @@ Go back in the reverse order things were changed. Skip sections that don't apply
 
 ### 2c. Database
 
+Application rollback does not undo data migrations. Before running old code against changed data, obtain the data owner's compatibility decision. Pause affected writers, workers, and scheduled cleanup while reverting or restoring data. Restore and down-migration are alternative paths unless the migration plan explicitly requires both; do not blindly run a down migration against an already restored schema.
+
 - [ ] If the deploy ran a reversible migration and the old code can't read the new schema, run the down migration. Take a backup first (`pg_dump` / `mongodump`) even if you have scheduled backups.
 - [ ] If the migration isn't reversible, **stop** and restore from the pre-deploy backup only with a second operator's agreement. Data written since the deploy will be lost; record what was lost.
 - [ ] Staging only: if the data is junk anyway, `scripts/reset-staging.sh --yes` gets you back to a known state.
@@ -60,14 +62,21 @@ Soroban contracts here are immutable, so "rollback" means pointing consumers bac
 
 Don't close the incident until every box here is ticked.
 
+- [ ] Record the target environment, incident/release ID, operator, rollback time, restored image digest/revision, configuration version identifiers (never secret values), and network/contract IDs. Confirm live routing serves that version rather than the failed release.
+- [ ] Frontend `GET /api/health/ready` returns `200` through the deployed route. The Docker probe uses `?rpc=0`, so separately verify RPC/network health; container health alone cannot confirm external dependency recovery.
 - [ ] `GET /health/live` returns `200` and `GET /health/ready` returns `200`.
 - [ ] `GET /health` overall status is `up` (or `degraded` only for a dependency that was already degraded before the deploy).
 - [ ] `curl -f $DEPLOY_URL/api/health` passes from outside the host (proves the proxy is routing to the right color).
 - [ ] [Infrastructure health dashboard](infrastructure-dashboard.md): every tile UP, consecutive failures back to 0, no new failure reasons in the last 5 minutes.
 - [ ] Walk the critical path by hand: open the home page, verify an existing certificate, and (on staging) submit a new verification.
+- [ ] On staging, connect a testnet wallet and follow the new verification through completion to its certificate. Confirm existing records from before the failed deploy remain readable. On production, use read-only checks and an explicitly approved canary for any signing, writes, or paid transactions; record any write-flow check deferred to staging.
+- [ ] Confirm the restored code supports the actual schema/migration version and data written by the failed release. Have the data owner check representative old and recent records, required fields, counts/integrity checks, and storage references against the migration plan. Record expected and actual results without copying private payloads.
+- [ ] Check affected workers, queues, indexes, and caches for incompatible serialized data, duplicate processing, or missing jobs. Resume writers only after compatibility is confirmed, then verify processing progresses normally.
+- [ ] If a backup was restored, record its recovery timestamp, the interval of lost or unreconciled writes, and reconciliation/owner approval. Irreversible migrations require a tested restore or a forward repair; redeploying an older image does not make them reversible. On-chain transactions and state remain permanent, and repointing contract IDs does not migrate that state.
 - [ ] For a contract rollback: run `scripts/verify-deployment.sh <contract> <previous-id> <network>` against the restored contract ID (see also [Verification process](../deployment.md#verification-process)).
 - [ ] Error rate in the error tracker is back to the pre-deploy baseline.
 - [ ] Watch for 15 minutes before declaring it resolved.
+- [ ] Attach timestamped health results, critical-flow outcomes, dashboard links, data-owner approval, and unresolved limitations to the incident record. If health, flow, or data checks fail, keep the incident open, isolate affected writes, and escalate to the incident commander/data owner for restore or forward repair rather than repeatedly flipping versions.
 
 ## 4. Afterwards
 

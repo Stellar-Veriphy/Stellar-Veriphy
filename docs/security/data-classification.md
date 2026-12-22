@@ -51,6 +51,20 @@ Data whose exposure would cause direct harm to individuals or compromise system 
 
 ## 2. Storage Rules
 
+### Product data reference
+
+Public, user-provided, and operational describe where data comes from; they are not interchangeable with its confidentiality level. User submission does not imply permission to publish. Apply the highest classification present to mixed records, exports, and backups until protected fields have been removed.
+
+| Data kind and examples | Classification and access expectations | Retention considerations |
+| --- | --- | --- |
+| Intentionally published certificates, transaction IDs, public manifests, and ledger wallet addresses | Public only after publication is authorized. Public wallet addresses and content hashes can still identify or link people; do not assume public means anonymous. | Confirmed ledger records are permanent. Off-chain copies follow their store's policy; revocation does not erase ledger history. |
+| User-provided drafts, unpublished manifests, uploaded media, and verification evidence | Confidential by default; Sensitive when containing personal data or protected content. Limit access to the submitter and explicitly authorized processing/support roles. Do not place private evidence or bearer download links in public issues or logs. | Browser drafts follow the local-data policy. Backend uploads, sessions, and archives follow configured cleanup rules; certified media can be retained while referenced. Review derived copies and backups as well. |
+| User preferences, consent records, wallet associations, and privacy requests | Confidential; Sensitive when identifying an individual. Restrict exports and request handling to the subject and authorized privacy staff. Public wallet activity does not make private associations public. | Apply the browser-data and compliance-trail policies as applicable; record holds and deletion limitations rather than promising immediate removal from every store. |
+| Operational logs, traces, error reports, deployment records, and CI artifacts | Confidential by default; Sensitive if containing personal data or secrets. Restrict production access to approved operators/security owners; share only redacted evidence. Public release versions and approved build metadata may be Public. | Configure log expiry in the collecting platform; use environment-specific log limits and workflow artifact retention. Incident/legal holds require a named owner and review date. |
+| Service credentials, session tokens, signing secrets, and private keys | Sensitive. Use approved secret storage and narrowly scoped service/operator access. Never include values in image labels, build arguments, logs, fixtures, or release evidence. Wallet private keys remain inside the wallet. | Rotate/revoke under key-management procedures; remove expired copies according to the relevant store policy. Retain identifiers and audit evidence without secret values. |
+
+These are handling requirements, not a claim that every deployment enforces them automatically. For actual stores and retention behavior, use the [legal retention inventory](../legal/data-retention-policy.md), [backend retention runbook](../operations/data-retention.md), and [operational log policy](../deployment/log-retention-and-access.md). The [privacy policy](../legal/privacy-policy.md) describes the browser app; backend deployments must separately inventory their processing and applicable privacy notices. Adding a data category requires an owner, purpose, access decision, storage location, retention/deletion rule, and review of those references before release.
+
 ### 2.1 Encryption
 
 | Category | At rest | In transit |
