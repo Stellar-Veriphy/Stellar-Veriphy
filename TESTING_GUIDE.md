@@ -18,7 +18,9 @@ For deeper design docs on specific testing topics, see the [`docs/testing/`](./d
 8. [Coverage Requirements](#8-coverage-requirements)
 9. [Writing New Tests](#9-writing-new-tests)
 10. [CI Test Pipeline](#10-ci-test-pipeline)
-11. [Testing Docs Index](#11-testing-docs-index)
+11. [Choosing the Right Tests to Run](#11-choosing-the-right-tests-to-run)
+12. [Timing-Dependent Tests and Flake Prevention](#12-timing-dependent-tests-and-flake-prevention)
+13. [Testing Docs Index](#13-testing-docs-index)
 
 ---
 
@@ -26,13 +28,13 @@ For deeper design docs on specific testing topics, see the [`docs/testing/`](./d
 
 StellarVeriphy has four distinct test layers that address different concerns:
 
-| Layer | Framework | Scope | Where |
-|---|---|---|---|
-| Contract unit + integration | Rust `#[test]` + soroban-sdk testutils | On-chain logic, auth, state mutations, cross-contract calls | `contracts/*/src/test.rs` |
-| Frontend unit + component | Jest 29 + Testing Library | Service functions, utility logic, React components/hooks | `frontend/{utils,services,src/}**/__tests__/` |
-| End-to-end | Playwright 1.49.1 | Full user flows in a real browser against a running app | `frontend/e2e/*.spec.ts` |
-| Shared utilities | Vitest 2.1.8 | Pure TypeScript types and hashing logic | `packages/shared/tests/` |
-| Mutation | Stryker (vitest runner) | Test quality check — how many bugs the suite can detect | `packages/shared/` |
+| Layer                       | Framework                              | Scope                                                       | Where                                         |
+| --------------------------- | -------------------------------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| Contract unit + integration | Rust `#[test]` + soroban-sdk testutils | On-chain logic, auth, state mutations, cross-contract calls | `contracts/*/src/test.rs`                     |
+| Frontend unit + component   | Jest 29 + Testing Library              | Service functions, utility logic, React components/hooks    | `frontend/{utils,services,src/}**/__tests__/` |
+| End-to-end                  | Playwright 1.49.1                      | Full user flows in a real browser against a running app     | `frontend/e2e/*.spec.ts`                      |
+| Shared utilities            | Vitest 2.1.8                           | Pure TypeScript types and hashing logic                     | `packages/shared/tests/`                      |
+| Mutation                    | Stryker (vitest runner)                | Test quality check — how many bugs the suite can detect     | `packages/shared/`                            |
 
 Each layer is independently runnable. The CI pipeline runs all four in parallel.
 
@@ -150,7 +152,7 @@ fn test_verify_attestation_unauthorized_signer() {
 }
 ```
 
-**Auth testing:** call `env.mock_all_auths()` at the start of tests that need to exercise logic without testing the auth mechanism itself. For tests specifically verifying that unauthorized callers are rejected, do *not* call `mock_all_auths()` — let the auth check fire naturally.
+**Auth testing:** call `env.mock_all_auths()` at the start of tests that need to exercise logic without testing the auth mechanism itself. For tests specifically verifying that unauthorized callers are rejected, do _not_ call `mock_all_auths()` — let the auth check fire naturally.
 
 **Ledger manipulation:** for TTL and expiry tests, advance the ledger:
 
@@ -167,19 +169,19 @@ Contract tests must not each invent their own environment, addresses, or contrac
 
 **Fixture ownership**
 
-| Fixture | Owner | Location | Consumed by |
-|---|---|---|---|
-| `make_env()` | Each contract's test module | `contracts/<name>/src/test.rs` | All tests in that contract |
-| `register_<contract>()` | Each contract's test module | `contracts/<name>/src/test.rs` | All tests in that contract |
-| `setup_<contract>()` | Each contract's test module | `contracts/<name>/src/test.rs` | Unit + integration tests in that contract |
-| `mock_registry` / `reject_registry` | Oracle test module | `contracts/oracle/src/test.rs` | Oracle unit + integration tests |
-| `mock_oracle` / `mock_provenance` | Registry / Provenance test modules | `contracts/registry/src/test.rs`, `contracts/provenance/src/test.rs` | Cross-contract tests in those contracts |
-| Real-contract wiring helpers (`setup_with_real_registry()`, etc.) | Oracle test module | `contracts/oracle/src/test.rs` | `integration_*` tests only |
+| Fixture                                                           | Owner                              | Location                                                             | Consumed by                               |
+| ----------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------- | ----------------------------------------- |
+| `make_env()`                                                      | Each contract's test module        | `contracts/<name>/src/test.rs`                                       | All tests in that contract                |
+| `register_<contract>()`                                           | Each contract's test module        | `contracts/<name>/src/test.rs`                                       | All tests in that contract                |
+| `setup_<contract>()`                                              | Each contract's test module        | `contracts/<name>/src/test.rs`                                       | Unit + integration tests in that contract |
+| `mock_registry` / `reject_registry`                               | Oracle test module                 | `contracts/oracle/src/test.rs`                                       | Oracle unit + integration tests           |
+| `mock_oracle` / `mock_provenance`                                 | Registry / Provenance test modules | `contracts/registry/src/test.rs`, `contracts/provenance/src/test.rs` | Cross-contract tests in those contracts   |
+| Real-contract wiring helpers (`setup_with_real_registry()`, etc.) | Oracle test module                 | `contracts/oracle/src/test.rs`                                       | `integration_*` tests only                |
 
 Rules for ownership:
 
 - A fixture is owned by the contract whose test module defines it. Do not copy a fixture into another contract's test file — if two contracts need the same shape, define it in each module with the same name and signature so the convention stays uniform.
-- Mock contracts are owned by the contract that *calls* the dependency, not by the dependency itself. Oracle owns `mock_registry`; Registry owns `mock_oracle`.
+- Mock contracts are owned by the contract that _calls_ the dependency, not by the dependency itself. Oracle owns `mock_registry`; Registry owns `mock_oracle`.
 - Fixtures are never shared across crates via a common test crate. Each contract's `test.rs` is self-contained so `cargo test` works from any contract directory.
 
 **Setup rules**
@@ -208,6 +210,7 @@ Focused tests (single-function, single-behaviour tests) should be migrated to th
 - **Registry** (`contracts/registry/src/test.rs`): use `setup_registry(&env)` and `mock_oracle` for provider/TEE-hash lookups. Registry fixtures that seed approved TEE hashes or providers should do so inside the setup helper so every test starts from the same registry state.
 
 ### 2.5 Test snapshots
+
 =======
 
 Oracle and Provenance contracts have snapshot files in `test_snapshots/`. These record the expected output (storage state, events emitted) of specific test runs. They serve as regression guards — if contract behavior changes, snapshots fail and must be explicitly updated:
@@ -242,18 +245,20 @@ Integration tests (prefixed `integration_`) live alongside unit tests in `contra
 
 The frontend uses **Jest 29** with **ts-jest** and **two separate test projects** configured in `frontend/jest.config.js`:
 
-| Project | Environment | Matches |
-|---|---|---|
-| `unit` | `node` | `utils/**/__tests__/**/*.test.ts`, `services/**/__tests__/**/*.test.ts` |
+| Project      | Environment              | Matches                                                                    |
+| ------------ | ------------------------ | -------------------------------------------------------------------------- |
+| `unit`       | `node`                   | `utils/**/__tests__/**/*.test.ts`, `services/**/__tests__/**/*.test.ts`    |
 | `components` | `jest-environment-jsdom` | `components/**/__tests__/**/*.test.tsx`, `hooks/**/__tests__/**/*.test.ts` |
 
 This separation ensures pure logic runs in Node (faster, no DOM overhead) while component and hook tests have a full DOM via jsdom.
 
 **Path aliases in tests:**
+
 - `@/` → `frontend/`
 - `@stellarveriphy/shared/` → `packages/shared/`
 
 **Mocks:**
+
 - `frontend/__mocks__/styleMock.js` — stubs CSS/SCSS imports
 - `frontend/__mocks__/fileMock.js` — stubs image/SVG imports
 
@@ -367,6 +372,7 @@ describe("ThemeToggle", () => {
 ```
 
 **Key rules:**
+
 - Query by accessible role or label — not by class name or test ID — to keep tests aligned with accessibility expectations.
 - Do not test implementation details (internal state, private methods). Test observable behavior from the user's perspective.
 - Mock external service calls (`fetch`, Freighter wallet API) at the module boundary with `jest.mock()`.
@@ -382,15 +388,16 @@ End-to-end tests use **Playwright 1.49.1** configured in `frontend/playwright.co
 
 **Browser matrix:**
 
-| Project | Browser | Device |
-|---|---|---|
-| `chromium` | Desktop Chrome | — |
-| `firefox` | Desktop Firefox | — |
-| `webkit` | Desktop Safari | — |
-| `mobile-chrome` | Chrome | Pixel 5 |
-| `mobile-safari` | Safari | iPhone 13 |
+| Project         | Browser         | Device    |
+| --------------- | --------------- | --------- |
+| `chromium`      | Desktop Chrome  | —         |
+| `firefox`       | Desktop Firefox | —         |
+| `webkit`        | Desktop Safari  | —         |
+| `mobile-chrome` | Chrome          | Pixel 5   |
+| `mobile-safari` | Safari          | iPhone 13 |
 
 **Key configuration:**
+
 - `timeout: 180_000` — 3 minutes per test
 - `retries: 2` in CI, `0` locally
 - `workers: 1` in CI, `4` locally (parallel)
@@ -486,6 +493,7 @@ test.describe("Certificate viewing", () => {
 ```
 
 **Rules:**
+
 - Prefer `getByRole`, `getByLabel`, `getByText` over CSS selectors or `data-testid`.
 - Use `await expect(locator).toBeVisible()` rather than `expect(await locator.isVisible()).toBe(true)` — Playwright's built-in assertions auto-retry.
 - Test fixtures (predictable certificate IDs, manifest hashes) live in `e2e/fixtures/`. Use them instead of relying on live network data.
@@ -570,11 +578,11 @@ The HTML report is written to `packages/shared/reports/mutation/mutation.html` (
 
 ### 6.3 Current baseline and target
 
-| Scope | Mutation score |
-|---|---|
-| `utils/hash.ts` | 100% |
-| `factories/index.ts` | ~40% |
-| **Overall `packages/shared`** | **~42%** |
+| Scope                         | Mutation score |
+| ----------------------------- | -------------- |
+| `utils/hash.ts`               | 100%           |
+| `factories/index.ts`          | ~40%           |
+| **Overall `packages/shared`** | **~42%**       |
 
 The target is **80%+** before mutation testing gates the CI build. Until the target is reached, the CI mutation job runs on every push and uploads the report as an artifact but does not fail the pipeline.
 
@@ -655,12 +663,12 @@ pnpm test:e2e -- --project=chromium
 
 ## 8. Coverage Requirements
 
-| Layer | Tool | Threshold | Enforced by |
-|---|---|---|---|
-| Frontend (unit) | Jest + `--coverage` | 80% branches, functions, lines, statements | `jest.config.js` `coverageThreshold` — CI fails if not met |
-| Shared package | Vitest + `@vitest/coverage-v8` | No hard threshold yet | Run with `pnpm test:coverage` to inspect |
-| Contracts (Rust) | `cargo-llvm-cov` | No hard threshold yet | CI `contract-coverage` job generates lcov reports |
-| Mutation (shared) | Stryker | 80% target (not yet a gate) | `thresholds.break` will be set once baseline reaches target |
+| Layer             | Tool                           | Threshold                                  | Enforced by                                                 |
+| ----------------- | ------------------------------ | ------------------------------------------ | ----------------------------------------------------------- |
+| Frontend (unit)   | Jest + `--coverage`            | 80% branches, functions, lines, statements | `jest.config.js` `coverageThreshold` — CI fails if not met  |
+| Shared package    | Vitest + `@vitest/coverage-v8` | No hard threshold yet                      | Run with `pnpm test:coverage` to inspect                    |
+| Contracts (Rust)  | `cargo-llvm-cov`               | No hard threshold yet                      | CI `contract-coverage` job generates lcov reports           |
+| Mutation (shared) | Stryker                        | 80% target (not yet a gate)                | `thresholds.break` will be set once baseline reaches target |
 
 Coverage reports are generated:
 
@@ -737,13 +745,13 @@ The CI pipeline runs the following test jobs on every pull request and push to `
 
 ### `ci.yml` (full pipeline)
 
-| Job | Steps |
-|---|---|
-| `frontend-unit-tests` | `pnpm lint` + `pnpm build:frontend` + `jest --coverage` (80% threshold enforced) |
-| `build-contracts` | `cargo fmt --check` + `cargo clippy` + WASM build + `cargo test` (unit + integration) for all three contracts |
-| `contract-coverage` | `cargo-llvm-cov` lcov reports for oracle, provenance, and registry |
-| `e2e-tests` | Playwright on Chromium/Firefox/WebKit matrix against the full spec suite |
-| `ci-complete` | Gate job — all above jobs must pass before this job reports success; required for PR merge |
+| Job                   | Steps                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `frontend-unit-tests` | `pnpm lint` + `pnpm build:frontend` + `jest --coverage` (80% threshold enforced)                              |
+| `build-contracts`     | `cargo fmt --check` + `cargo clippy` + WASM build + `cargo test` (unit + integration) for all three contracts |
+| `contract-coverage`   | `cargo-llvm-cov` lcov reports for oracle, provenance, and registry                                            |
+| `e2e-tests`           | Playwright on Chromium/Firefox/WebKit matrix against the full spec suite                                      |
+| `ci-complete`         | Gate job — all above jobs must pass before this job reports success; required for PR merge                    |
 
 Pull requests are blocked from merging until `ci-complete` passes.
 
@@ -755,19 +763,186 @@ Pull requests are blocked from merging until `ci-complete` passes.
 
 ---
 
-## 11. Testing Docs Index
+## 11. Choosing the Right Tests to Run
+
+Different kinds of changes have different relevant test suites. Use this table as a starting point, then run the broader validation commands before opening a PR.
+
+| Changed area                                             | Focused command                                            | Broader validation                                                          |
+| -------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `packages/shared/utils/` or `packages/shared/factories/` | `pnpm --filter @stellarveriphy/shared test`                | `pnpm --filter @stellarveriphy/shared test:coverage` + `pnpm test:mutation` |
+| `packages/shared/validation/`                            | `pnpm --filter @stellarveriphy/shared test`                | `pnpm --filter @stellarveriphy/shared test:coverage`                        |
+| `frontend/utils/**`                                      | `cd frontend && pnpm test:unit`                            | `cd frontend && pnpm test:coverage`                                         |
+| `frontend/services/**`                                   | `cd frontend && pnpm test:unit`                            | `cd frontend && pnpm test:coverage`                                         |
+| `frontend/components/**`                                 | `cd frontend && pnpm test -- --testPathPattern=components` | `cd frontend && pnpm test:coverage`                                         |
+| `frontend/hooks/**`                                      | `cd frontend && pnpm test -- --testPathPattern=hooks`      | `cd frontend && pnpm test:coverage`                                         |
+| `frontend/lib/**`                                        | `cd frontend && pnpm test -- --testPathPattern=lib`        | `cd frontend && pnpm test:coverage`                                         |
+| `frontend/app/**` (pages/routes)                         | `cd frontend && pnpm test:e2e -- --project=chromium`       | Full e2e matrix (`pnpm test:e2e`)                                           |
+| `backend/src/lib/retry.ts`                               | `cd backend && pnpm test:retry`                            | `cd backend && pnpm test`                                                   |
+| `backend/src/db/**`                                      | `cd backend && pnpm test:soft-delete` and `pnpm test:seed` | `cd backend && pnpm test`                                                   |
+| `backend/src/jobs/**`                                    | `cd backend && pnpm test -- --test-name-pattern=queue`     | `cd backend && pnpm test`                                                   |
+| `contracts/oracle/**`                                    | `cd contracts/oracle && cargo test`                        | All contracts: `make test-contracts`                                        |
+| `contracts/provenance/**`                                | `cd contracts/provenance && cargo test`                    | All contracts: `make test-contracts`                                        |
+| `contracts/registry/**`                                  | `cd contracts/registry && cargo test`                      | All contracts: `make test-contracts`                                        |
+
+### Focused test patterns
+
+**Run a single test file by name:**
+
+```bash
+# Backend (Node test runner)
+cd backend && node --import tsx --test test/retry-policy.test.ts
+
+# Frontend (Jest)
+cd frontend && pnpm test -- --testPathPattern="verificationStatusService"
+
+# Shared (Vitest)
+cd packages/shared && pnpm test -- --reporter=verbose tests/factories.test.ts
+```
+
+**Run a single test by name:**
+
+```bash
+# Backend
+cd backend && node --import tsx --test test/retry-policy.test.ts --test-name-pattern="totalTimeoutMs"
+
+# Frontend
+cd frontend && pnpm test -- --testNamePattern="presents a polling timeout"
+
+# Shared
+cd packages/shared && pnpm test -- -t "derives verificationJob"
+```
+
+**Run only changed files (fastest local feedback):**
+
+```bash
+# Frontend — Jest runs only files related to changed modules
+cd frontend && pnpm test:watch
+# press 'o' to toggle "only changed files" mode
+
+# Shared — Vitest's watch mode does the same automatically
+cd packages/shared && pnpm test:watch
+```
+
+### Narrowing by package script
+
+Each package exposes dedicated scripts for the most common focused runs. Use these instead of learning the underlying framework flags:
+
+```bash
+# Backend — individual suites
+cd backend && pnpm test:retry         # retry policy
+cd backend && pnpm test:soft-delete   # soft-delete
+cd backend && pnpm test:degradation   # provider degradation
+cd backend && pnpm test:retention     # retention protection
+
+# Frontend — split by type
+cd frontend && pnpm test:unit         # utils + services (Node env, fast)
+cd frontend && pnpm test              # all units + components
+cd frontend && pnpm test:coverage     # same + coverage report
+cd frontend && pnpm test:e2e          # full Playwright suite
+cd frontend && pnpm test:a11y         # accessibility checks
+
+# Shared
+cd packages/shared && pnpm test           # single run
+cd packages/shared && pnpm test:coverage  # with coverage
+cd packages/shared && pnpm test:mutation  # Stryker (slow, run before PR)
+```
+
+---
+
+## 12. Timing-Dependent Tests and Flake Prevention
+
+Several tests in this codebase involve timers, polling loops, or asynchronous state machines. These are the most common source of intermittent ("flaky") failures in CI.
+
+### Preferred patterns
+
+**Use `jest.advanceTimersByTimeAsync()` instead of `jest.advanceTimersByTime()` + manual flush loops.**
+
+`jest.advanceTimersByTimeAsync` advances fake timers _and_ waits for all resulting microtasks (Promises) to settle before returning. This eliminates the need for fragile manual flush loops.
+
+```typescript
+// ✅ Preferred — timers and their resulting Promises settle together
+await act(async () => {
+  await jest.advanceTimersByTimeAsync(5_000);
+});
+
+// ❌ Fragile — needs an unknown number of Promise.resolve() flushes
+jest.advanceTimersByTime(5_000);
+await Promise.resolve();
+await Promise.resolve();
+```
+
+**Flush Promises after `jest.advanceTimersByTime()` if you cannot use the async variant:**
+
+If you must use the synchronous `advanceTimersByTime`, flush microtasks by looping until stable rather than using a fixed count:
+
+```typescript
+async function flushMicrotasks(rounds = 10) {
+  for (let i = 0; i < rounds; i++) await Promise.resolve();
+}
+```
+
+A fixed count of 1–2 flushes is too low for chained Promises (e.g., a polling tick that calls `fetch`, awaits `response.json()`, then enqueues the next tick). Eight rounds is a safe default for the services in this codebase, but `jest.advanceTimersByTimeAsync` is always preferable.
+
+**Use `afterEach` to restore real timers and clear all timers.**
+
+```typescript
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.clearAllTimers();
+});
+```
+
+Failing to restore timers in `afterEach` leaks fake-timer state into subsequent tests in the same file, causing false positives or false negatives depending on test ordering.
+
+**Isolate shared module-level state.**
+
+Services that maintain singleton state (e.g., `verificationStatusService`) must be reset between tests. Use the service's own cleanup API in `afterEach`:
+
+```typescript
+afterEach(() => {
+  verificationStatusService.unwatchAll();
+  jest.clearAllTimers();
+});
+```
+
+### Known timing-sensitive test files
+
+These files use fake timers and are the most likely source of CI flakes. If a flake is observed, check here first:
+
+| File                                                                       | Pattern                                                         | Notes                                                                                                       |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `frontend/services/__tests__/verificationStatusService.test.ts`            | `jest.useFakeTimers()` module-level                             | Uses 8-round flush loop; a confirmed cancellation race test is particularly sensitive to ordering           |
+| `frontend/components/__tests__/VerificationStatusTracker.timeout.test.tsx` | `jest.advanceTimersByTimeAsync(300_000)`                        | Advances 5 minutes of fake time; `act()` wrapping is required                                               |
+| `frontend/services/__tests__/certificateVerificationService.test.ts`       | `jest.useFakeTimers()` module-level + `flushAll()`              | `flushAll()` calls `jest.runAllTimers()` twice with Promise flushes between; fragile if Promise chains grow |
+| `frontend/services/__tests__/requestDeduplicator.test.ts`                  | `jest.advanceTimersByTime()` + single `await Promise.resolve()` | Each test should use `afterEach(() => jest.clearAllTimers())` to prevent timer accumulation                 |
+| `frontend/utils/__tests__/transaction.test.ts`                             | `jest.advanceTimersByTimeAsync()`                               | Correctly uses async variant; stable in practice                                                            |
+
+### When a flake is identified
+
+1. Add a `--verbose` flag to the failing test run to confirm the test name and file.
+2. Check whether `jest.useRealTimers()` is called in an `afterEach` (missing cleanup is the most common cause).
+3. Replace any `jest.advanceTimersByTime()` + manual `Promise.resolve()` flush with `jest.advanceTimersByTimeAsync()` inside `act(async () => { ... })`.
+4. If the test relies on a singleton service, verify the service's cleanup method is called in `afterEach`.
+5. Add a regression test named after the specific flake scenario so it cannot silently reappear.
+
+---
+
+## 13. Testing Docs Index
 
 Detailed testing design documents are in [`docs/testing/`](./docs/testing/):
 
-| Document | Contents |
-|---|---|
+| Document                                                                                           | Contents                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`docs/testing/247-contract-snapshot-testing.md`](./docs/testing/247-contract-snapshot-testing.md) | State, event, storage, and gas snapshot strategies for all three contracts. **Read this first if picking up contract work** — it documents a known pre-existing build issue with duplicate definitions in the contract source files. |
-| [`docs/testing/1072-contract-test-fixtures.md`](./docs/testing/1072-contract-test-fixtures.md) | Shared contract test fixture conventions: ownership, setup rules, and migration guidance for oracle, provenance, and registry suites. |
-| [`docs/testing/246-chaos-engineering-tests.md`](./docs/testing/246-chaos-engineering-tests.md) | Cross-contract fault injection, frontend network/wallet chaos testing strategies |
-| [`docs/testing/245-api-contract-testing.md`](./docs/testing/245-api-contract-testing.md) | OpenAPI spec, consumer-driven contract tests, mock server, API versioning |
-| [`docs/testing/244-visual-regression-testing.md`](./docs/testing/244-visual-regression-testing.md) | Playwright screenshot baselines, diff thresholds, update workflow |
-| [`docs/testing/accessibility-testing.md`](./docs/testing/accessibility-testing.md) | WCAG compliance testing, screen reader testing, automated axe-core integration |
-| [`docs/testing/fuzz-testing.md`](./docs/testing/fuzz-testing.md) | Input fuzzing strategies for contract entry points and API routes |
-| [`docs/testing/MUTATION_TESTING.md`](./docs/testing/MUTATION_TESTING.md) | Stryker setup, current baseline, path to 80% target, CI integration |
-| [`docs/testing/performance-testing.md`](./docs/testing/performance-testing.md) | Lighthouse, contract gas profiling, load testing |
-| [`docs/testing/security-audit-tests.md`](./docs/testing/security-audit-tests.md) | Security-focused test cases, vulnerability scanning, audit checklist |
+| [`docs/testing/1072-contract-test-fixtures.md`](./docs/testing/1072-contract-test-fixtures.md)     | Shared contract test fixture conventions: ownership, setup rules, and migration guidance for oracle, provenance, and registry suites.                                                                                                |
+| [`docs/testing/246-chaos-engineering-tests.md`](./docs/testing/246-chaos-engineering-tests.md)     | Cross-contract fault injection, frontend network/wallet chaos testing strategies                                                                                                                                                     |
+| [`docs/testing/245-api-contract-testing.md`](./docs/testing/245-api-contract-testing.md)           | OpenAPI spec, consumer-driven contract tests, mock server, API versioning                                                                                                                                                            |
+| [`docs/testing/244-visual-regression-testing.md`](./docs/testing/244-visual-regression-testing.md) | Playwright screenshot baselines, diff thresholds, update workflow                                                                                                                                                                    |
+| [`docs/testing/accessibility-testing.md`](./docs/testing/accessibility-testing.md)                 | WCAG compliance testing, screen reader testing, automated axe-core integration                                                                                                                                                       |
+| [`docs/testing/fuzz-testing.md`](./docs/testing/fuzz-testing.md)                                   | Input fuzzing strategies for contract entry points and API routes                                                                                                                                                                    |
+| [`docs/testing/MUTATION_TESTING.md`](./docs/testing/MUTATION_TESTING.md)                           | Stryker setup, current baseline, path to 80% target, CI integration                                                                                                                                                                  |
+| [`docs/testing/performance-testing.md`](./docs/testing/performance-testing.md)                     | Lighthouse, contract gas profiling, load testing                                                                                                                                                                                     |
+| [`docs/testing/security-audit-tests.md`](./docs/testing/security-audit-tests.md)                   | Security-focused test cases, vulnerability scanning, audit checklist                                                                                                                                                                 |
