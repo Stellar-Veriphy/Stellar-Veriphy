@@ -1,9 +1,14 @@
 import { faker } from "@faker-js/faker";
 import type {
+  AttestationEvidence,
   CertificateDetails,
   ContentManifest,
+  LegacyProvenanceEvent,
+  LegacyProvenanceEventType,
   ProvenanceCert,
+  UploadRecord,
   VerificationJob,
+  VerificationRecord,
   VerificationStatus,
 } from "../types";
 import { buildManifestHash } from "../utils/hash";
@@ -96,7 +101,7 @@ export const certificateDetailsFactory: Factory<CertificateDetails, CertificateO
   createFactory(buildCertificate);
 
 interface VerificationJobOptions {
-  /** Derive contentHash/manifestHash from this manifest instead of a fresh random one. */
+  /** Derive manifestHash from this manifest instead of generating a fresh one. */
   manifest?: ContentManifest;
 }
 
@@ -104,13 +109,113 @@ export const verificationJobFactory: Factory<VerificationJob, VerificationJobOpt
   createFactory<VerificationJob, VerificationJobOptions>((overrides, options) => {
     const manifest = options?.manifest ?? contentManifestFactory();
     return {
-      jobId: faker.string.uuid(),
+      id: faker.string.uuid(),
+      uploadId: faker.string.uuid(),
       status: "pending",
+      createdAt: faker.date.recent().toISOString(),
+      result: { manifestHash: buildManifestHash(manifest) },
+      ...overrides,
+    };
+  });
+
+// ---------------------------------------------------------------------------
+// UploadRecord
+// ---------------------------------------------------------------------------
+
+interface UploadRecordOptions {
+  manifest?: ContentManifest;
+}
+
+export const uploadRecordFactory: Factory<UploadRecord, UploadRecordOptions> =
+  createFactory<UploadRecord, UploadRecordOptions>((overrides, options) => {
+    const manifest = options?.manifest ?? contentManifestFactory();
+    return {
+      id: faker.string.uuid(),
+      fileName: manifest.media?.fileName ?? faker.system.commonFileName(),
+      mimeType: manifest.media?.fileType ?? faker.helpers.arrayElement(FILE_TYPE_OPTIONS),
+      fileSize: manifest.media?.fileSizeBytes ?? faker.number.int({ min: 1_024, max: 50_000_000 }),
       contentHash: manifest.contentHash,
+      creator: manifest.creator,
+      title: faker.lorem.words(3),
+      description: faker.lorem.sentence(),
+      tags: faker.helpers.multiple(() => faker.lorem.word(), { count: 3 }),
+      manifest,
+      createdAt: faker.date.recent().toISOString(),
       manifestHash: buildManifestHash(manifest),
       ...overrides,
     };
   });
+
+// ---------------------------------------------------------------------------
+// AttestationEvidence
+// ---------------------------------------------------------------------------
+
+export const attestationEvidenceFactory: Factory<AttestationEvidence> =
+  createFactory<AttestationEvidence>((overrides) => ({
+    enclave: `enclave:${faker.string.alphanumeric(16)}`,
+    attestationHash: `sha256:${faker.string.hexadecimal({ length: 64, prefix: "", casing: "lower" })}`,
+    attestationValid: true,
+    teeCodeHash: `sha256:${faker.string.hexadecimal({ length: 64, prefix: "", casing: "lower" })}`,
+    teeCodeHashApproved: true,
+    contentHashMatches: true,
+    creatorSigned: true,
+    ...overrides,
+  }));
+
+// ---------------------------------------------------------------------------
+// LegacyProvenanceEvent
+// ---------------------------------------------------------------------------
+
+const LEGACY_EVENT_TYPES: LegacyProvenanceEventType[] = [
+  "manifest_created",
+  "uploaded",
+  "verification_requested",
+  "attestation_generated",
+  "certificate_minted",
+  "verification_failed",
+];
+
+export const legacyProvenanceEventFactory: Factory<LegacyProvenanceEvent> =
+  createFactory<LegacyProvenanceEvent>((overrides) => ({
+    type: faker.helpers.arrayElement(LEGACY_EVENT_TYPES),
+    timestamp: faker.date.recent().toISOString(),
+    actor: fakeStellarPublicKey(),
+    detail: faker.lorem.sentence(),
+    ...overrides,
+  }));
+
+// ---------------------------------------------------------------------------
+// VerificationRecord
+// ---------------------------------------------------------------------------
+
+const MEDIA_TYPES = ["image", "video", "audio", "document"] as const;
+
+interface VerificationRecordOptions {
+  /** Provide an existing manifest to use instead of generating a fresh one. */
+  manifest?: ContentManifest;
+}
+
+export const verificationRecordFactory: Factory<VerificationRecord, VerificationRecordOptions> =
+  createFactory<VerificationRecord, VerificationRecordOptions>((overrides, options) => {
+    const manifest = options?.manifest ?? contentManifestFactory();
+    const cert = provenanceCertFactory({}, { manifest });
+    const evidence = attestationEvidenceFactory();
+    return {
+      id: faker.string.uuid(),
+      title: faker.lorem.words(3),
+      mediaType: faker.helpers.arrayElement(MEDIA_TYPES),
+      status: "certified",
+      manifest,
+      cert,
+      evidence,
+      timeline: legacyProvenanceEventFactory.buildList(3),
+      ...overrides,
+    };
+  });
+
+// ---------------------------------------------------------------------------
+// VerificationStatus enum
+// ---------------------------------------------------------------------------
 
 const VERIFICATION_STATUSES: VerificationStatus[] = [
   "pending",
