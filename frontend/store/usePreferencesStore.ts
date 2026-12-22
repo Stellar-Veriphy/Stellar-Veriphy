@@ -36,8 +36,17 @@ export interface UserPreferences {
 }
 
 interface PreferencesState extends UserPreferences {
+  /**
+   * Account subject the persisted preferences belong to. Preferences are
+   * device-level (theme, language) but isolated per account: switching
+   * directly to a different account rebinds and resets them so account
+   * toggles never leak across subjects.
+   */
+  boundSubject: string | null;
   setPreference: <K extends keyof UserPreferences>(key: K, value: UserPreferences[K]) => void;
   resetPreferences: () => void;
+  /** Bind preferences to an account subject, resetting them when the subject changes. */
+  rebindSubject: (subject: string | null) => void;
   /** Simulated round-trip that would push/pull preferences from a backend profile. */
   syncNow: () => Promise<void>;
 }
@@ -55,10 +64,27 @@ export const usePreferencesStore = create<PreferencesState>()(
   persist(
     (set, get) => ({
       ...DEFAULT_PREFERENCES,
+      boundSubject: null,
 
       setPreference: (key, value) => set({ [key]: value } as Partial<PreferencesState>),
 
       resetPreferences: () => set({ ...DEFAULT_PREFERENCES }),
+
+      rebindSubject: (subject) => {
+        const { boundSubject } = get();
+        // Signing out keeps device-level preferences and their last binding,
+        // so returning to the same account preserves them.
+        if (subject === null) return;
+        // Same subject: nothing to isolate.
+        if (subject === boundSubject) return;
+        // First bind on this device: keep current values, remember the subject.
+        if (boundSubject === null) {
+          set({ boundSubject: subject });
+          return;
+        }
+        // Switching accounts: reset values so nothing carries across subjects.
+        set({ ...DEFAULT_PREFERENCES, boundSubject: subject });
+      },
 
       syncNow: async () => {
         if (!get().syncAcrossDevices) return;

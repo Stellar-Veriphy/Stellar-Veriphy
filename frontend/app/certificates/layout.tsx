@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
-const TITLE = "Certificate Explorer";
-const DESCRIPTION =
-  "Search and filter provenance certificates by status, creator, level, and date range. Export results as JSON or CSV.";
+import { routeMetadataFor } from "@/config/routes";
+
+const { title: TITLE, description: DESCRIPTION } = routeMetadataFor("/certificates");
 
 export const metadata: Metadata = {
   title: TITLE,

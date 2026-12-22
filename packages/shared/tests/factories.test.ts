@@ -61,11 +61,41 @@ describe("relationship handling", () => {
     expect(details.creator).toBe(manifest.creator);
   });
 
+  it("derives uploadRecord hashes from the linked manifest", () => {
+    const manifest = contentManifestFactory();
+    const record = uploadRecordFactory({}, { manifest });
+    expect(record.manifestHash).toBe(buildManifestHash(manifest));
+    expect(record.contentHash).toBe(manifest.contentHash);
+    expect(record.manifest).toBe(manifest);
+  });
+
+  it("builds API-shaped verification jobs", () => {
+    const job = verificationJobFactory();
   it("derives verificationJob result.manifestHash from the linked manifest", () => {
     const manifest = contentManifestFactory();
     const job = verificationJobFactory({}, { manifest });
     expect(job.result?.manifestHash).toBe(buildManifestHash(manifest));
     expect(job.status).toBe("pending");
+    expect(job.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(job.uploadId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(() => new Date(job.createdAt).toISOString()).not.toThrow();
+  });
+
+  it("keeps documented terminal payloads supplied via overrides", () => {
+    const certified = verificationJobFactory({
+      status: "certified",
+      completedAt: "2026-02-01T00:00:00.000Z",
+      result: { manifestHash: "a".repeat(64) },
+    });
+    expect(certified.result?.manifestHash).toBe("a".repeat(64));
+
+    const failed = verificationJobFactory({
+      status: "failed",
+      error: "Manifest hash mismatch",
+      failure: { version: 1, code: "VERIFICATION_REJECTED", retryable: false },
+    });
+    expect(failed.failure?.code).toBe("VERIFICATION_REJECTED");
+    expect(failed.error).toBe("Manifest hash mismatch");
   });
 
   it("still overrides explicit fields even when a manifest is linked", () => {
@@ -179,7 +209,9 @@ describe("verificationRecordFactory", () => {
 
 describe("verificationStatusFactory", () => {
   it("returns one of the known statuses", () => {
-    expect(["pending", "processing", "certified", "failed"]).toContain(verificationStatusFactory());
+    expect(["pending", "processing", "certified", "failed", "cancelled"]).toContain(
+      verificationStatusFactory()
+    );
   });
 });
 

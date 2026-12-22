@@ -8,10 +8,24 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { UNKNOWN_ROUTE_METADATA } from "@/config/routes";
+
+/**
+ * Unknown routes render this page. Metadata comes from the route registry's
+ * documented fallback (`frontend/config/routes.ts`): a meaningful title for
+ * browser history and a generic, safe description that echoes nothing from the
+ * requested URL. Unknown routes are never indexed.
+ */
+export const metadata: Metadata = {
+  title: UNKNOWN_ROUTE_METADATA.title,
+  description: UNKNOWN_ROUTE_METADATA.description,
+  robots: { index: false, follow: false },
+};
 
 export default function NotFound() {
   const popularPages = [

@@ -1,21 +1,38 @@
+import {
+  computeConfidence,
+  metadataCompleteness,
+  STANDARD_METADATA_FIELDS,
+} from "@stellarveriphy/shared/scoring";
+import type { ProvenanceEventType, VerificationRecord } from "@stellarveriphy/shared/types";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { computeConfidence, metadataCompleteness, STANDARD_METADATA_FIELDS } from "@stellarveriphy/shared/scoring";
-import type { ProvenanceEventType, VerificationRecord } from "@stellarveriphy/shared/types";
+
+import { AssetRecordStatePanel } from "@/components/AssetRecordStatePanel";
+import { OwnershipTransferPanel } from "@/components/certificates/OwnershipTransferPanel";
 import ConfidenceExplanation from "@/components/ConfidenceExplanation";
 import ConfidenceScore from "@/components/ConfidenceScore";
 import { CopyButton } from "@/components/CopyButton";
 import StatusBadge from "@/components/StatusBadge";
-import { OwnershipTransferPanel } from "@/components/certificates/OwnershipTransferPanel";
 import Breadcrumbs from "@/components/ui/Breadcrumbs";
-import { getRecord } from "@/lib/sample-records";
+import { assetRecordStateMetadata } from "@/lib/asset-record-state";
+import { lookupRecord } from "@/lib/sample-records";
 
 type Params = Promise<{ id: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const record = getRecord((await params).id);
-  return { title: `${record?.title ?? "Certificate not found"} · StellarVeriphy` };
+  const outcome = lookupRecord((await params).id);
+  if (outcome.state !== "available") {
+    const stateMetadata = assetRecordStateMetadata(outcome.state);
+    return {
+      title: stateMetadata.title,
+      description: stateMetadata.description,
+      robots: stateMetadata.robots,
+    };
+  }
+  return {
+    title: `${outcome.record.title} · certificate`,
+    description: `Provenance certificate for "${outcome.record.title}" on StellarVeriphy.`,
+  };
 }
 
 const STANDARD_FIELD_LABELS: Record<(typeof STANDARD_METADATA_FIELDS)[number], string> = {
@@ -34,15 +51,20 @@ const EVENT_LABELS: Record<ProvenanceEventType, string> = {
 };
 
 const STATUS_SUMMARY: Record<VerificationRecord["status"], string> = {
-  certified: "This content was verified and a provenance certificate was recorded on the Stellar blockchain.",
+  certified:
+    "This content was verified and a provenance certificate was recorded on the Stellar blockchain.",
   processing: "Verification is in progress. Evidence will appear here as each check completes.",
-  pending: "This request is waiting for an independent verification service to begin its review. It starts automatically; return here for the result and evidence.",
-  failed: "Verification did not pass, so no certificate was issued. See the evidence and history below for why.",
+  pending:
+    "This request is waiting for an independent verification service to begin its review. It starts automatically; return here for the result and evidence.",
+  failed:
+    "Verification did not pass, so no certificate was issued. See the evidence and history below for why.",
 };
 
 function formatDate(iso: string | number) {
   const date = typeof iso === "number" ? new Date(iso * 1000) : new Date(iso);
-  return date.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+  return (
+    date.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC"
+  );
 }
 
 function humanize(key: string) {
@@ -80,7 +102,15 @@ function Section({
   );
 }
 
-function Field({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
+function Field({
+  label,
+  children,
+  mono,
+}: {
+  label: string;
+  children: React.ReactNode;
+  mono?: boolean;
+}) {
   return (
     <div className="grid gap-1 py-2 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4 lg:grid-cols-1 lg:gap-1">
       <dt className="text-sm text-slate-500">{label}</dt>
@@ -94,14 +124,26 @@ function Missing() {
 }
 
 export default async function CertificateDetail({ params }: { params: Params }) {
-  const record = getRecord((await params).id);
-  if (!record) notFound();
+  const { id } = await params;
+  // Blocked lookup outcomes (missing / inaccessible / unavailable records)
+  // render state messaging instead of certificate details.
+  const outcome = lookupRecord(id);
+  if (outcome.state !== "available") {
+    return (
+      <AssetRecordStatePanel
+        state={outcome.state}
+        retryHref={`/certificates/${encodeURIComponent(id)}`}
+        identifier={id}
+      />
+    );
+  }
+  const record: VerificationRecord = outcome.record;
 
   const { manifest, cert, evidence } = record;
   const confidence = computeConfidence(record);
   const metadata = manifest.metadata ?? {};
   const extraMetadata = Object.entries(metadata).filter(
-    ([key, value]) => value && !(STANDARD_METADATA_FIELDS as readonly string[]).includes(key),
+    ([key, value]) => value && !(STANDARD_METADATA_FIELDS as readonly string[]).includes(key)
   );
   const timeline = [...record.timeline].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
@@ -201,7 +243,9 @@ export default async function CertificateDetail({ params }: { params: Params }) 
                     </p>
                     {event.detail && <p className="mt-1 text-sm text-slate-700">{event.detail}</p>}
                     {event.txHash && (
-                      <p className="mt-1 break-all font-mono text-xs text-slate-500">Transaction {event.txHash}</p>
+                      <p className="mt-1 break-all font-mono text-xs text-slate-500">
+                        Transaction {event.txHash}
+                      </p>
                     )}
                   </li>
                 ))}

@@ -78,9 +78,8 @@ describe("SorobanEventIndexer deduplication (#794)", () => {
     expect(result.event.eventName).toBe("certificate_minted");
     expect(indexer.query({ eventName: "certificate_revoked" }).total).toBe(0);
     expect(indexer.conflicts()).toHaveLength(1);
-    expect(indexer.conflicts()[0].existingFingerprint).not.toBe(
-      indexer.conflicts()[0].incomingFingerprint
-    );
+    const conflicts = indexer.conflicts();
+    expect(conflicts[0]?.existingFingerprint).not.toBe(conflicts[0]?.incomingFingerprint);
     expect(indexer.state()).toMatchObject({
       eventCount: 1,
       proofEventCount: 1,

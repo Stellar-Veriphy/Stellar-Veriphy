@@ -1,6 +1,5 @@
 // Browser-safe entry point. Node-only helpers live under "./utils/hash".
 export * from "./types";
-export * from "./scoring/confidence";
 export * from "./utils/hash";
 export * from "./utils/provenanceExport";
 export * from "./utils/snapshotDiff";
@@ -10,6 +9,7 @@ export * from "./utils/disputeEvidence";
 export * from "./utils/apiTokens";
 export * from "./utils/provenanceReplay";
 export * from "./utils/timestamp";
+export * from "./scoring/confidence";
 export * from "./scoring/providerTrust";
 export * from "./factories";
 export * from "./validation/result";
@@ -24,9 +24,7 @@ export * from "./validation/profile";
 export * from "./validation/pagination";
 export * from "./validation/uploadSession";
 export * from "./utils/digest";
-export * from "./scoring/confidence";
 export * from "./schemas";
-export * from "./factories";
 export * from "./tenant";
 export * from "./failover";
 export * from "./anomaly";
@@ -39,13 +37,20 @@ export * from "./verifier-reputation";
 export * from "./contracts/api";
 export * from "./contracts/invariants";
 export * from "./governance/thresholdSimulation";
-export * from "./contracts/api";
+
+// `utils/digest` and `utils/manifestSigning` both export `hashManifest`. The
+// canonical implementation for upload hashing is digest's canonical-JSON
+// version (see docs/api/manifest-storage.md), so re-export it explicitly to
+// disambiguate the two star exports.
+export { hashManifest } from "./utils/digest";
 
 // API contract version negotiation (single source of truth for backend + clients).
 export const API_VERSION_HEADER = "x-api-version";
 export const API_VERSION_QUERY_PARAM = "apiVersion";
 export const SUPPORTED_API_VERSIONS = ["2024-01-01", "2025-01-01"] as const;
-export const DEFAULT_API_VERSION: ApiContractVersion = SUPPORTED_API_VERSIONS[SUPPORTED_API_VERSIONS.length - 1];
+export const DEFAULT_API_VERSION: ApiContractVersion = SUPPORTED_API_VERSIONS[
+  SUPPORTED_API_VERSIONS.length - 1
+] as ApiContractVersion;
 export const UNSUPPORTED_API_VERSION_ERROR_CODE = "UNSUPPORTED_API_VERSION";
 
 export type ApiContractVersion = (typeof SUPPORTED_API_VERSIONS)[number];
